@@ -6,7 +6,7 @@
 ![CSS3](https://img.shields.io/badge/CSS3-1572B6?style=for-the-badge&logo=css3&logoColor=white)
 ![JavaScript](https://img.shields.io/badge/JavaScript_ES6+-F7DF1E?style=for-the-badge&logo=javascript&logoColor=black)
 ![Zero Dependencies](https://img.shields.io/badge/Zero_Dependencies-100%25_Vanilla-emerald?style=for-the-badge)
-![Privacy](https://img.shields.io/badge/Privacy-100%25_Local-blue?style=for-the-badge)
+![Privacy](https://img.shields.io/badge/Storage-Browser-blue?style=for-the-badge)
 ![License](https://img.shields.io/badge/License-MIT-purple?style=for-the-badge)
 
 **A high-performance, private, ChatGPT-style AI interface built entirely with pure Vanilla HTML5, CSS3, and JavaScript.**
@@ -23,7 +23,7 @@
 
 **Localhost AI** is a lightweight, self-hosted web interface designed for chatting with any **OpenAI-compatible LLM provider** (OpenAI, DeepSeek, TokenHarbor, Groq, Ollama, OpenRouter, LM Studio, or custom gateways).
 
-It runs directly in your browser, streams responses token-by-token in real time, and stores all conversation history and API keys securely in your browser's `localStorage`.
+It runs directly in your browser, streams responses token-by-token in real time, and stores all conversation history and API keys in your browser's `localStorage`.
 
 ```text
 ┌────────────────────────────────────────────────────────────────────────┐
@@ -53,7 +53,7 @@ It runs directly in your browser, streams responses token-by-token in real time,
 - **🔀 Dynamic Model Switching**: Switch models and providers on the fly directly from the header dropdown. Chats automatically remember their assigned model.
 - **🛡️ Built-In CORS Bypass Proxy**: Includes an automated zero-dependency local proxy in `server.py` so you can connect to any API without browser CORS blocking.
 - **🧠 Custom System Instructions**: Set global or persona-based system prompts (with one-click presets for Senior Coder, Concise, Tutor, etc.) that are automatically prepended to every conversation.
-- **🎨 Modern Dark & Light Themes**: Inspired by modern ChatGPT aesthetics with obsidian glassmorphic headers, emerald glowing accents, and smooth animations.
+- **🎨 Modern Dark & Light Themes**: Light by default, with dark and system options in Settings.
 - **📝 Safe Markdown & Syntax Highlighting**: Headings, lists, blockquotes, tables, and fenced code blocks with language labels and one-click copy buttons.
 - **💾 Complete Storage & Backup**: Search conversation history, edit messages, regenerate responses, and export/import full JSON backups.
 
@@ -140,7 +140,7 @@ agentWebUI/
 
 ## 🔒 Privacy & Security
 
-- **100% Client-Side Storage**: Your API keys, configured endpoints, and chat messages never leave your machine and are stored strictly in your browser's `localStorage`.
+- **100% Client-Side Storage**: Chats and API keys are saved in plain text in browser storage and exported backups. Requests send chat context and credentials to the chosen provider, directly or via the loopback proxy.
 - **Zero Third-Party Trackers**: No analytics, no Google Fonts, no external CDN tracking scripts, and no telemetry.
 - **XSS-Protected Markdown**: Raw user and AI HTML tags are sanitized and escaped prior to Markdown token rendering.
 
@@ -152,9 +152,14 @@ agentWebUI/
 | :--- | :--- |
 | `Enter` | Send message |
 | `Shift + Enter` | Insert newline in prompt box |
+| `Ctrl + K` or `Cmd + K` | Start a new chat |
 | `Esc` | Close open dropdowns or modal dialogs |
 
 ---
+
+## Browser checks
+
+Run `python smoke_test.py` with Python Playwright and its Chromium browser installed. This optional test starts temporary loopback servers and uses an isolated browser profile. It needs no API key.
 
 ## 🤝 Contributing
 

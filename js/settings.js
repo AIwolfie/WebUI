@@ -65,7 +65,20 @@ export const PROVIDER_PRESETS = {
 export function initSettingsView(context) {
   const { showToast, showConfirmModal, onThemeChange, refreshApp } = context;
 
-  // Render initial settings tabs & forms
+  const tabs = document.querySelectorAll('.settings-nav button');
+  for (const button of tabs) {
+    button.addEventListener('click', () => {
+      for (const tab of tabs) {
+        const selected = tab === button;
+        tab.setAttribute('aria-pressed', String(selected));
+        document.getElementById('section-' + tab.dataset.section).hidden = !selected;
+      }
+      document.querySelector('.privacy-alert-box').hidden = button.dataset.section !== 'providers';
+      document.getElementById('view-settings').scrollTop = 0;
+    });
+  }
+  tabs[0].click();
+
   renderProvidersList(showToast, refreshApp);
   renderAppearanceSettings(onThemeChange);
   renderChatSettings();
@@ -175,6 +188,8 @@ function setupProviderFormListeners(showToast, refreshApp) {
 
   const openEditor = (providerId = null) => {
     editingProviderId = providerId;
+    apiKeyInput.type = 'password';
+    keyToggleBtn.setAttribute('aria-label', 'Show API Key');
     const nameInput = document.getElementById('provider-name');
     const urlInput = document.getElementById('provider-base-url');
     const keyInput = document.getElementById('provider-api-key');
@@ -209,14 +224,14 @@ function setupProviderFormListeners(showToast, refreshApp) {
     }
 
     if (inlineEditor) {
-      inlineEditor.style.display = 'block';
+      inlineEditor.hidden = false;
       inlineEditor.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }
     nameInput?.focus();
   };
 
   const closeEditor = () => {
-    if (inlineEditor) inlineEditor.style.display = 'none';
+    if (inlineEditor) inlineEditor.hidden = true;
     editingProviderId = null;
     if (form) form.reset();
     if (connectionTestResult) connectionTestResult.style.display = 'none';
@@ -236,6 +251,7 @@ function setupProviderFormListeners(showToast, refreshApp) {
       const nameInput = document.getElementById('provider-name');
       const urlInput = document.getElementById('provider-base-url');
 
+      if (urlInput.value !== preset.baseUrl) apiKeyInput.value = '';
       if (nameInput) nameInput.value = preset.name;
       if (urlInput) urlInput.value = preset.baseUrl;
 
@@ -244,7 +260,6 @@ function setupProviderFormListeners(showToast, refreshApp) {
         preset.models.forEach(m => appendModelInput(modelsContainer, m));
       }
 
-      showToast(`Loaded ${preset.name} preset!`, 'info', 1800);
     });
   });
 
@@ -369,6 +384,11 @@ function setupProviderFormListeners(showToast, refreshApp) {
         models
       };
 
+      if (!/^https?:\/\//i.test(baseUrl)) {
+        showToast('Use an HTTP or HTTPS provider URL.', 'error');
+        return;
+      }
+      const first = !getProviders().length;
       const saved = saveProvider(providerData);
 
       // If no active provider was set or editing the active provider, set it
@@ -382,6 +402,7 @@ function setupProviderFormListeners(showToast, refreshApp) {
 
       showToast(editingProviderId ? 'Provider updated!' : 'Provider saved successfully!', 'success');
       closeEditor();
+      if (first) location.hash = '#chat';
       renderProvidersList(showToast, refreshApp);
       renderStorageSettings();
       if (refreshApp) refreshApp();
@@ -689,15 +710,12 @@ export function renderStorageSettings(showConfirmModal, showToast, refreshApp) {
       reader.onload = evt => {
         const content = evt.target.result;
         const confirmMsg =
-          'Importing data will merge/overwrite existing providers and chats with the backup contents. Proceed?';
+          'This replaces the saved chats and providers included in the file. Only restore a trusted backup. Continue?';
 
         const doImport = () => {
           const res = importBackupJson(content);
           if (res.success) {
-            if (showToast) showToast(res.message, 'success');
-            renderProvidersList(showToast, refreshApp);
-            renderStorageSettings(showConfirmModal, showToast, refreshApp);
-            if (refreshApp) refreshApp();
+            location.reload();
           } else {
             if (showToast) showToast(res.message, 'error');
           }
@@ -744,11 +762,7 @@ export function renderStorageSettings(showConfirmModal, showToast, refreshApp) {
         'Are you sure you want to wipe ALL data (providers, API keys, conversations, and settings)? This cannot be undone.';
       const doClearAll = () => {
         clearAllLocalData();
-        if (showToast) showToast('All local data wiped.', 'info');
-        closeEditor();
-        renderProvidersList(showToast, refreshApp);
-        renderStorageSettings(showConfirmModal, showToast, refreshApp);
-        if (refreshApp) refreshApp();
+        location.reload();
       };
 
       if (showConfirmModal) {

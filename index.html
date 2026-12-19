@@ -1,11 +1,11 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="dark">
+<html lang="en" data-theme="light">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Localhost AI Chat</title>
   <meta name="description" content="Local, privacy-focused ChatGPT-style AI interface built entirely with Vanilla HTML5, CSS3, and JavaScript.">
-  <link rel="stylesheet" href="style.css?v=2.0">
+  <link rel="stylesheet" href="style.css?v=3.0">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%2310b981'%3E%3Cpath d='M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 14H9v-2h2v2zm0-4H9V7h2v5z'/%3E%3C/svg%3E">
 </head>
 <body>
@@ -17,22 +17,28 @@
     <aside class="app-sidebar" id="app-sidebar" aria-label="Sidebar Navigation">
       <div class="sidebar-header">
         <div class="app-brand">
-          <div class="brand-badge">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-              <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
-            </svg>
-          </div>
+          <div class="brand-badge"><svg viewBox="0 0 80 80" aria-hidden="true">
+              <defs>
+                <linearGradient id="violet" x2=".9" y2="1"><stop stop-color="#c3abff"/><stop offset=".52" stop-color="#8960ff"/><stop offset="1" stop-color="#5123dc"/></linearGradient>
+                <path id="layer" d="M34 6Q40 3 46 6L73 20Q80 24 73 28L46 42Q40 45 34 42L7 28Q0 24 7 20Z"/>
+              </defs>
+              <use href="#layer" y="30" fill="#5325d5"/>
+              <use href="#layer" y="15" fill="url(#violet)" stroke="#ebe6ff" stroke-width="2"/>
+              <use href="#layer" fill="url(#violet)" stroke="#f2efff" stroke-width="2"/>
+              <path fill="white" d="M40 12Q42 22 55 24Q42 26 40 36Q38 26 25 24Q38 22 40 12"/>
+            </svg></div>
           <span class="brand-text">Localhost AI</span>
         </div>
+        <button id="collapse" aria-label="Close sidebar"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h14q2 0 2 2v14q0 2-2 2H5q-2 0-2-2V5q0-2 2-2M9 3v18"/></svg></button>
       </div>
 
       <div class="sidebar-actions">
-        <button type="button" class="btn-new-chat" id="btn-new-chat" title="Create a new conversation" onclick="if(window.__startNewChat) window.__startNewChat();">
+        <button type="button" class="btn-new-chat" id="btn-new-chat" aria-keyshortcuts="Control+k Meta+k" title="Create a new conversation">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <line x1="12" y1="5" x2="12" y2="19"></line>
             <line x1="5" y1="12" x2="19" y2="12"></line>
           </svg>
-          <span>New Chat</span>
+          <span>New chat</span><kbd>Ctrl K</kbd>
         </button>
 
         <div class="sidebar-search-box">
@@ -40,22 +46,23 @@
             <circle cx="11" cy="11" r="8"></circle>
             <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
           </svg>
-          <input type="search" class="sidebar-search-input" id="search-chats-input" placeholder="Search conversations..." aria-label="Search conversations">
+          <input type="search" class="sidebar-search-input" id="search-chats-input" placeholder="Search chats" aria-label="Search conversations">
         </div>
       </div>
 
+      <h2 class="history-label">Recent chats</h2>
       <div class="sidebar-history-scroll" id="sidebar-chats-container" role="navigation" aria-label="Chat History">
         <!-- Rendered dynamically by js/ui.js -->
       </div>
 
       <div class="sidebar-footer">
-        <button type="button" class="nav-link-btn active" id="nav-chat-btn" onclick="window.location.hash='#chat'">
+        <button type="button" class="nav-link-btn active" id="nav-chat-btn">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
           </svg>
           <span>Chat</span>
         </button>
-        <button type="button" class="nav-link-btn" id="nav-settings-btn" onclick="window.location.hash='#settings'">
+        <button type="button" class="nav-link-btn" id="nav-settings-btn">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <circle cx="12" cy="12" r="3"></circle>
             <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
@@ -96,105 +103,52 @@
           </div>
 
           <div class="header-right">
-            <button type="button" class="btn-header-action btn-trigger-settings" title="Open Settings" onclick="window.location.hash='#settings'">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <circle cx="12" cy="12" r="3"></circle>
-                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
-              </svg>
-            </button>
+            <button class="btn-header-action" id="theme-toggle" title="Switch theme" aria-label="Switch theme">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1"/></svg>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 13A9 9 0 0 1 11 3a9 9 0 1 0 10 10Z"/></svg></button>
           </div>
         </header>
 
         <!-- Scrollable Messages Area -->
         <div class="chat-scroll-area" id="chat-scroll-area">
-          <!-- Chat Empty State (When no messages in active chat) -->
-          <div class="chat-empty-state" id="chat-empty-state" style="display: none;">
-            <div class="empty-state-badge">
-              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
-              </svg>
-            </div>
-            <h2 class="empty-state-title">Where knowledge begins</h2>
-            <p class="empty-state-subtitle">Ask anything, analyze data, or generate code with full local streaming speed.</p>
-            <div class="quick-prompts-grid">
-              <div class="quick-prompt-card" data-prompt="Explain how REST APIs work, including HTTP verbs, status codes, and headers.">
-                <div class="prompt-icon">🌐</div>
-                <div class="prompt-text-group">
-                  <div class="quick-prompt-title">Explain REST APIs</div>
-                  <div class="quick-prompt-desc">Endpoints, HTTP verbs, and headers</div>
-                </div>
-              </div>
-              <div class="quick-prompt-card" data-prompt="Write a clean Python script to scrape and parse RSS feeds concurrently using asyncio.">
-                <div class="prompt-icon">🐍</div>
-                <div class="prompt-text-group">
-                  <div class="quick-prompt-title">Python Async Scraper</div>
-                  <div class="quick-prompt-desc">Concurrent RSS parser script</div>
-                </div>
-              </div>
-              <div class="quick-prompt-card" data-prompt="Explain quantum computing in simple terms with a real-world analogy.">
-                <div class="prompt-icon">⚛️</div>
-                <div class="prompt-text-group">
-                  <div class="quick-prompt-title">Quantum Computing</div>
-                  <div class="quick-prompt-desc">Simple concepts with analogy</div>
-                </div>
-              </div>
-              <div class="quick-prompt-card" data-prompt="Help me debug and optimize this JavaScript function for high throughput.">
-                <div class="prompt-icon">⚡</div>
-                <div class="prompt-text-group">
-                  <div class="quick-prompt-title">Optimize Code</div>
-                  <div class="quick-prompt-desc">High throughput performance tuning</div>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <!-- No Provider Configured State -->
-          <div class="chat-no-provider-state" id="chat-no-provider-state" style="display: none;">
-            <div class="empty-state-badge badge-warning">
-              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <circle cx="12" cy="12" r="10"></circle>
-                <line x1="12" y1="8" x2="12" y2="12"></line>
-                <line x1="12" y1="16" x2="12.01" y2="16"></line>
-              </svg>
-            </div>
-            <h2 class="empty-state-title">No AI Provider Configured</h2>
-            <p class="empty-state-subtitle">Connect your OpenAI, DeepSeek, Groq, or local Ollama endpoint in Settings to start chatting.</p>
-            <button type="button" class="btn btn-primary" onclick="window.location.hash='#settings'">Configure Provider in Settings</button>
-          </div>
-
           <!-- Dynamic Chat Messages -->
-          <div class="chat-messages-container" id="chat-messages-container">
+          <div class="chat-messages-container" id="chat-messages-container" aria-label="Messages">
             <!-- Messages rendered dynamically by js/ui.js -->
           </div>
         </div>
 
-        <!-- Chat Input Bar -->
         <div class="chat-input-wrapper">
+          <svg class="waves" viewBox="0 0 1200 350" preserveAspectRatio="none" aria-hidden="true">
+            <defs><linearGradient id="fade"><stop stop-color="#9771ff"/><stop offset=".42" stop-color="#b99bff" stop-opacity=".05"/><stop offset=".58" stop-color="#ac90ff" stop-opacity=".05"/><stop offset="1" stop-color="#8050ff"/></linearGradient></defs>
+            <g fill="none" stroke="url(#fade)" stroke-width="1"></g>
+          </svg>
+          <div class="chat-empty-state" id="chat-empty-state">
+            <svg class="hero-icon" viewBox="0 0 80 80" aria-hidden="true"><use href="#layer" y="30" fill="#5325d5"/>
+              <use href="#layer" y="15" fill="url(#violet)" stroke="#ebe6ff" stroke-width="2"/>
+              <use href="#layer" fill="url(#violet)" stroke="#f2efff" stroke-width="2"/>
+              <path fill="white" d="M40 12Q42 22 55 24Q42 26 40 36Q38 26 25 24Q38 22 40 12"/>
+            </svg>
+            <h1>How can I help you today?</h1>
+          </div>
           <div class="chat-input-box">
-            <textarea
-              class="chat-input-textarea"
-              id="chat-input-textarea"
-              placeholder="Ask anything... (Enter to send, Shift+Enter for new line)"
-              rows="1"
-              aria-label="Chat prompt input"
-            ></textarea>
+            <textarea class="chat-input-textarea" id="chat-input-textarea" placeholder="Ask anything..." rows="1" aria-label="Chat prompt"></textarea>
             <div class="chat-input-actions">
-              <button type="button" class="btn-send-message" id="btn-send-message" aria-label="Send message" title="Send message">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-                  <line x1="22" y1="2" x2="11" y2="13"></line>
-                  <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
-                </svg>
-              </button>
+              <button class="connect-provider" id="connect-provider"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3v5m6-5v5M5 8h14M7 8v4a5 5 0 0 0 10 0V8M12 17v4"/></svg><span>Connect provider</span></button>
+              <button type="button" class="btn-send-message" id="btn-send-message" aria-label="Send message" title="Send message"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20V4M5 11l7-7 7 7"/></svg></button>
               <button type="button" class="btn-stop-generation" id="btn-stop-generation" aria-label="Stop generation">
                 <span class="stop-square">■</span>
                 <span>Stop</span>
               </button>
             </div>
           </div>
-          <div class="input-disclaimer">
-            Localhost AI connects directly to your configured provider. API keys are stored only in your browser.
+          <div class="quick-prompts-grid">
+            <button class="quick-prompt-card" data-prompt="Give me five creative ideas for "><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18c0-4-4-4-4-9a7 7 0 1 1 14 0c0 5-4 5-4 9ZM10 22h4M12 18v-6"/></svg>Brainstorm</button>
+            <button class="quick-prompt-card" data-prompt="Help me write a first draft of "><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 16 17 3q1-1 2 0l2 2q1 1 0 2L8 20l-5 1ZM15 5l4 4"/></svg>Write</button>
+            <button class="quick-prompt-card" data-prompt="Help me write and explain the code for "><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 7l-5 5 5 5M17 7l5 5-5 5M14 4l-4 16"/></svg>Code</button>
+            <button class="quick-prompt-card" data-prompt="Summarize the following text in three bullet points: "><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 2h10l5 5v15H5ZM14 2v6h6M9 12h7M9 16h5"/></svg>Summarize</button>
           </div>
         </div>
+        <div class="input-disclaimer"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 10h14v11H5ZM8 10V7a4 4 0 0 1 8 0v3M12 15v2"/></svg> Chat history is stored in this browser</div>
       </section>
 
       <!-- Settings View -->
@@ -203,9 +157,9 @@
           <div class="settings-header">
             <div>
               <h1 class="settings-title">Settings</h1>
-              <p class="settings-desc">Manage API providers, appearance themes, chat preferences, and local data storage.</p>
+              <p class="settings-desc">Manage your models, preferences and local data.</p>
             </div>
-            <button type="button" class="btn btn-secondary btn-sm btn-back-to-chat" id="btn-back-to-chat" onclick="window.location.hash='#chat'">
+            <button type="button" class="btn btn-secondary btn-sm btn-back-to-chat" id="btn-back-to-chat">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <line x1="19" y1="12" x2="5" y2="12"></line>
                 <polyline points="12 19 5 12 12 5"></polyline>
@@ -214,6 +168,14 @@
             </button>
           </div>
 
+          <nav aria-label="Settings sections" class="settings-nav">
+            <button data-section="providers">Providers</button>
+            <button data-section="custom-instructions">Instructions</button>
+            <button data-section="appearance">Appearance</button>
+            <button data-section="chat">Chat</button>
+            <button data-section="data">Data</button>
+            <button data-section="about">About</button>
+          </nav>
           <!-- Privacy Notice Banner -->
           <div class="privacy-alert-box">
             <div class="privacy-alert-icon">
@@ -222,9 +184,9 @@
               </svg>
             </div>
             <div class="privacy-alert-content">
-              <div class="privacy-alert-title">Client-Side Privacy</div>
+              <div class="privacy-alert-title">Local storage</div>
               <div class="privacy-alert-text">
-                Your API keys, providers, and chat history are saved exclusively in your browser's <code>localStorage</code>. No telemetry or credentials are sent to any external server other than the Base URL you configure.
+                This browser stores chats and API keys in plain text. Requests go to your chosen provider, directly or through the local proxy.
               </div>
             </div>
           </div>
@@ -234,9 +196,9 @@
             <div class="settings-section-header">
               <div class="section-title-group">
                 <h2 class="settings-section-title">AI Providers</h2>
-                <div class="settings-section-desc">Configure multiple OpenAI-compatible API providers (OpenAI, DeepSeek, Groq, Ollama, etc.). Switch models anytime in Chat.</div>
+                <div class="settings-section-desc">Connect a local or hosted OpenAI-compatible model.</div>
               </div>
-              <button type="button" class="btn btn-primary" id="btn-open-add-provider-modal" onclick="window.__openProviderEditor()">
+              <button type="button" class="btn btn-primary" id="btn-open-add-provider-modal">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                   <line x1="12" y1="5" x2="12" y2="19"></line>
                   <line x1="5" y1="12" x2="19" y2="12"></line>
@@ -246,41 +208,41 @@
             </div>
 
             <!-- Quick Add Provider Inline Form (Accordion/Card) -->
-            <div class="provider-editor-card" id="provider-inline-editor" style="display: block;">
+            <div class="provider-editor-card" id="provider-inline-editor" hidden>
               <div class="editor-card-header">
                 <h3 class="editor-title" id="provider-editor-title">Configure Provider</h3>
-                <button type="button" class="btn-icon-close" id="btn-close-inline-editor" aria-label="Close Form" onclick="window.__closeProviderEditor()">&times;</button>
+                <button type="button" class="btn-icon-close" id="btn-close-inline-editor" aria-label="Close Form">&times;</button>
               </div>
 
               <!-- Quick Presets -->
               <div class="form-group">
                 <label class="form-label">Click a Preset to Auto-Fill:</label>
                 <div class="preset-chips-grid">
-                  <button type="button" class="preset-chip" data-preset="openai" onclick="window.__selectPreset('openai')">
+                  <button type="button" class="preset-chip" data-preset="openai">
                     <span class="preset-chip-name">OpenAI</span>
                     <span class="preset-chip-url">api.openai.com</span>
                   </button>
-                  <button type="button" class="preset-chip" data-preset="deepseek" onclick="window.__selectPreset('deepseek')">
+                  <button type="button" class="preset-chip" data-preset="deepseek">
                     <span class="preset-chip-name">DeepSeek</span>
                     <span class="preset-chip-url">api.deepseek.com</span>
                   </button>
-                  <button type="button" class="preset-chip" data-preset="tokenharbor" onclick="window.__selectPreset('tokenharbor')">
+                  <button type="button" class="preset-chip" data-preset="tokenharbor">
                     <span class="preset-chip-name">TokenHarbor</span>
                     <span class="preset-chip-url">tokenharbor.ai</span>
                   </button>
-                  <button type="button" class="preset-chip" data-preset="groq" onclick="window.__selectPreset('groq')">
+                  <button type="button" class="preset-chip" data-preset="groq">
                     <span class="preset-chip-name">Groq</span>
                     <span class="preset-chip-url">api.groq.com</span>
                   </button>
-                  <button type="button" class="preset-chip" data-preset="ollama" onclick="window.__selectPreset('ollama')">
+                  <button type="button" class="preset-chip" data-preset="ollama">
                     <span class="preset-chip-name">Ollama Local</span>
                     <span class="preset-chip-url">localhost:11434</span>
                   </button>
-                  <button type="button" class="preset-chip" data-preset="openrouter" onclick="window.__selectPreset('openrouter')">
+                  <button type="button" class="preset-chip" data-preset="openrouter">
                     <span class="preset-chip-name">OpenRouter</span>
                     <span class="preset-chip-url">openrouter.ai</span>
                   </button>
-                  <button type="button" class="preset-chip" data-preset="lmstudio" onclick="window.__selectPreset('lmstudio')">
+                  <button type="button" class="preset-chip" data-preset="lmstudio">
                     <span class="preset-chip-name">LM Studio</span>
                     <span class="preset-chip-url">localhost:1234</span>
                   </button>
@@ -304,7 +266,7 @@
                   <label class="form-label" for="provider-api-key">API Key (Optional for local Ollama)</label>
                   <div class="password-input-group">
                     <input type="password" class="input-field" id="provider-api-key" placeholder="sk-••••••••••••••••••••••••••••••••" autocomplete="off">
-                    <button type="button" class="btn-toggle-password" id="btn-toggle-key-visibility" aria-label="Show API Key" title="Show/Hide Key" onclick="window.__toggleKeyVisibility()">
+                    <button type="button" class="btn-toggle-password" id="btn-toggle-key-visibility" aria-label="Show API Key" title="Show/Hide Key">
                       <svg class="eye-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                         <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
                         <circle cx="12" cy="12" r="3"></circle>
@@ -326,7 +288,7 @@
                       </button>
                     </div>
                   </div>
-                  <button type="button" class="btn btn-secondary btn-sm" id="btn-add-model-input" onclick="window.__addModelRow()">
+                  <button type="button" class="btn btn-secondary btn-sm" id="btn-add-model-input">
                     + Add Another Model
                   </button>
                 </div>
@@ -336,7 +298,7 @@
                 <div class="form-actions-bar">
                   <button type="button" class="btn btn-secondary" id="btn-test-connection">Test Connection</button>
                   <div class="form-actions-right">
-                    <button type="button" class="btn btn-secondary" id="btn-cancel-provider-form" onclick="window.__closeProviderEditor()">Cancel</button>
+                    <button type="button" class="btn btn-secondary" id="btn-cancel-provider-form">Cancel</button>
                     <button type="submit" class="btn btn-primary" id="btn-save-provider">Save Provider</button>
                   </div>
                 </div>
@@ -392,7 +354,7 @@
           </div>
 
           <!-- Appearance Section -->
-          <div class="settings-section">
+          <div class="settings-section" id="section-appearance">
             <div class="settings-section-header">
               <div class="section-title-group">
                 <h2 class="settings-section-title">Appearance</h2>
@@ -454,7 +416,7 @@
           </div>
 
           <!-- Chat Preferences Section -->
-          <div class="settings-section">
+          <div class="settings-section" id="section-chat">
             <div class="settings-section-header">
               <div class="section-title-group">
                 <h2 class="settings-section-title">Chat Preferences</h2>
@@ -519,11 +481,11 @@
           </div>
 
           <!-- Storage & Backup Section -->
-          <div class="settings-section">
+          <div class="settings-section" id="section-data">
             <div class="settings-section-header">
               <div class="section-title-group">
                 <h2 class="settings-section-title">Storage & Data Management</h2>
-                <div class="settings-section-desc">Monitor browser storage usage, download full JSON backups, or restore data.</div>
+                <div class="settings-section-desc">Backups include your chats and API keys in plain text. Keep them private.</div>
               </div>
             </div>
 
@@ -570,7 +532,7 @@
           </div>
 
           <!-- About Section -->
-          <div class="settings-section">
+          <div class="settings-section" id="section-about">
             <div class="settings-section-header">
               <div class="section-title-group">
                 <h2 class="settings-section-title">About Localhost AI</h2>
@@ -629,76 +591,6 @@
 
   <!-- Direct Global Helper Script (Guaranteed immediate execution before modules) -->
   <script>
-    window.__openProviderEditor = function(id) {
-      var editor = document.getElementById('provider-inline-editor');
-      if (editor) {
-        editor.style.display = 'block';
-        editor.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-      }
-      var nameInput = document.getElementById('provider-name');
-      if (nameInput) nameInput.focus();
-    };
-
-    window.__closeProviderEditor = function() {
-      var editor = document.getElementById('provider-inline-editor');
-      if (editor) editor.style.display = 'none';
-      var form = document.getElementById('provider-form');
-      if (form) form.reset();
-      var testRes = document.getElementById('connection-test-result');
-      if (testRes) testRes.style.display = 'none';
-    };
-
-    window.__selectPreset = function(key) {
-      var presets = {
-        openai: { name: 'OpenAI', baseUrl: 'https://api.openai.com/v1', models: ['gpt-4o', 'gpt-4o-mini'] },
-        deepseek: { name: 'DeepSeek', baseUrl: 'https://api.deepseek.com/v1', models: ['deepseek-chat', 'deepseek-reasoner'] },
-        groq: { name: 'Groq', baseUrl: 'https://api.groq.com/openai/v1', models: ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant'] },
-        ollama: { name: 'Ollama (Local)', baseUrl: 'http://localhost:11434/v1', models: ['llama3', 'mistral'] },
-        openrouter: { name: 'OpenRouter', baseUrl: 'https://openrouter.ai/api/v1', models: ['anthropic/claude-3.5-sonnet'] },
-        lmstudio: { name: 'LM Studio (Local)', baseUrl: 'http://localhost:1234/v1', models: ['local-model'] }
-      };
-      var p = presets[key];
-      if (!p) return;
-      var nameInput = document.getElementById('provider-name');
-      var urlInput = document.getElementById('provider-base-url');
-      if (nameInput) nameInput.value = p.name;
-      if (urlInput) urlInput.value = p.baseUrl;
-      var modelsContainer = document.getElementById('provider-models-inputs');
-      if (modelsContainer && p.models) {
-        modelsContainer.innerHTML = '';
-        p.models.forEach(function(m) {
-          window.__appendModelInput(modelsContainer, m);
-        });
-      }
-      window.__openProviderEditor();
-    };
-
-    window.__appendModelInput = function(container, val) {
-      if (!container) return;
-      var row = document.createElement('div');
-      row.className = 'model-input-row';
-      row.innerHTML = '<input type="text" class="input-field model-name-input" placeholder="e.g. gpt-4o" value="' + (val || '') + '" required>' +
-        '<button type="button" class="btn btn-icon-only btn-remove-model" title="Remove Model" onclick="this.closest(\'.model-input-row\').remove()">' +
-        '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>' +
-        '</button>';
-      container.appendChild(row);
-    };
-
-    window.__addModelRow = function() {
-      var modelsContainer = document.getElementById('provider-models-inputs');
-      window.__appendModelInput(modelsContainer, '');
-    };
-
-    window.__toggleKeyVisibility = function() {
-      var apiKeyInput = document.getElementById('provider-api-key');
-      var keyToggleBtn = document.getElementById('btn-toggle-key-visibility');
-      if (apiKeyInput && keyToggleBtn) {
-        var isPass = apiKeyInput.type === 'password';
-        apiKeyInput.type = isPass ? 'text' : 'password';
-        keyToggleBtn.setAttribute('aria-label', isPass ? 'Hide API Key' : 'Show API Key');
-      }
-    };
-
     window.__setInstructionPreset = function(type) {
       var presets = {
         coder: 'You are an expert senior software engineer. Provide clean, performant, and production-ready code with concise explanations. Focus on best practices and avoid unnecessary boilerplate.',
@@ -713,13 +605,9 @@
       }
     };
 
-    window.__selectChat = function(chatId) {
-      localStorage.setItem('aichat_active_chat_id', JSON.stringify(chatId));
-      window.location.hash = '#chat';
-    };
   </script>
 
   <!-- Main JavaScript Application Bootstrap (ES Module with cache-busting) -->
-  <script type="module" src="js/app.js?v=2.0"></script>
+  <script type="module" src="js/app.js?v=3.0"></script>
 </body>
 </html>

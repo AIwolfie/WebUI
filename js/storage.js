@@ -14,7 +14,7 @@ const STORAGE_KEYS = {
 };
 
 const DEFAULT_SETTINGS = {
-  theme: 'dark', // 'dark' | 'light' | 'system'
+  theme: 'light', // 'dark' | 'light' | 'system'
   compact: false,
   animations: true,
   enterToSend: true,
@@ -294,22 +294,49 @@ export function importBackupJson(jsonString) {
       return { success: false, message: 'Backup file missing valid providers or chats arrays.' };
     }
 
-    // Restore providers if valid
-    if (Array.isArray(parsed.providers)) {
-      const sanitizedProviders = parsed.providers.filter(p => p && typeof p.name === 'string');
-      setStoredItem(STORAGE_KEYS.PROVIDERS, sanitizedProviders);
+    // Validate every section before replacing any saved data.
+    const string = value => typeof value === 'string';
+    const validId = value => string(value) && value.length > 0;
+    const validProvider = p => validId(p?.id) && string(p.name) &&
+      string(p.baseUrl) && /^https?:\/\//i.test(p.baseUrl) &&
+      string(p.apiKey ?? '') && Array.isArray(p.models) && p.models.every(string);
+    const validMessage = m => validId(m?.id) && ['user', 'assistant'].includes(m.role) &&
+      string(m.content);
+    const validChat = c => validId(c?.id) && string(c.title) &&
+      Array.isArray(c.messages) && c.messages.every(validMessage);
+    const updates = [];
+    for (const [key, items, valid] of [
+      [STORAGE_KEYS.PROVIDERS, parsed.providers, validProvider],
+      [STORAGE_KEYS.CHATS, parsed.chats, validChat]
+    ]) {
+      if (items === undefined) continue;
+      if (!Array.isArray(items) || !items.every(valid) ||
+          new Set(items.map(item => item.id)).size !== items.length) {
+        return { success: false, message: 'Invalid provider or conversation in backup.' };
+      }
+      updates.push([key, items]);
+    }
+    if (parsed.settings !== undefined) {
+      const settings = parsed.settings;
+      if (!settings || typeof settings !== 'object' || Array.isArray(settings) ||
+          Object.keys(DEFAULT_SETTINGS).some(key =>
+            key in settings && typeof settings[key] !== typeof DEFAULT_SETTINGS[key])) {
+        return { success: false, message: 'Invalid settings in backup.' };
+      }
+      updates.push([STORAGE_KEYS.SETTINGS, { ...getSettings(), ...settings }]);
     }
 
-    // Restore chats if valid
-    if (Array.isArray(parsed.chats)) {
-      const sanitizedChats = parsed.chats.filter(c => c && typeof c.id === 'string' && Array.isArray(c.messages));
-      setStoredItem(STORAGE_KEYS.CHATS, sanitizedChats);
+    const previous = updates.map(([key]) => [key, localStorage.getItem(key)]);
+    try {
+      for (const [key, value] of updates) setStoredItem(key, value);
+    } catch (error) {
+      for (const [key, value] of previous.reverse()) {
+        if (value === null) localStorage.removeItem(key);
+        else localStorage.setItem(key, value);
+      }
+      return { success: false, message: error.message };
     }
-
-    // Restore settings if present
-    if (parsed.settings && typeof parsed.settings === 'object') {
-      saveSettings(parsed.settings);
-    }
+    if (parsed.chats && !getChatById(getActiveChatId())) setActiveChatId('');
 
     return { success: true, message: 'Backup imported successfully.' };
   } catch (err) {

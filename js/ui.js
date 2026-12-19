@@ -10,7 +10,6 @@ import {
   saveChat,
   deleteChat,
   getActiveChatId,
-  setActiveChatId,
   getSettings,
   getProviders
 } from './storage.js';
@@ -73,6 +72,7 @@ export function showConfirmModal(title, message, onConfirm) {
   modalMessage.innerHTML = escapeHtml(message).replace(/\n/g, '<br>');
   modal.classList.add('active');
 
+  btnCancel.focus();
   const cleanup = () => {
     modal.classList.remove('active');
     btnConfirm.replaceWith(btnConfirm.cloneNode(true));
@@ -132,10 +132,10 @@ export function showRenameModal(chatId, onRename) {
   };
 
   modal.querySelector('#btn-rename-save').addEventListener('click', save);
-  input.addEventListener('keydown', e => {
+  input.onkeydown = e => {
     if (e.key === 'Enter') save();
-    if (e.key === 'Escape') cleanup();
-  });
+
+  };
 }
 
 /**
@@ -163,6 +163,7 @@ export function renderSidebarChats(searchQuery = '', onSelectChat, onRefresh) {
   if (chats.length === 0) {
     container.innerHTML = `
       <div class="sidebar-empty-state">
+        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M21 14a3 3 0 0 1-3 3H9l-6 4V6a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3ZM7 8h10M7 12h6"/></svg>
         <p>${searchQuery ? 'No matching conversations' : 'No conversations yet'}</p>
       </div>
     `;
@@ -194,10 +195,10 @@ export function renderSidebarChats(searchQuery = '', onSelectChat, onRefresh) {
             .map(c => {
               const isActive = c.id === activeChatId ? 'active' : '';
               return `
-                <div class="sidebar-chat-item ${isActive}" data-chat-id="${escapeHtml(c.id)}" onclick="if(window.__selectChat) window.__selectChat('${escapeHtml(c.id)}');">
-                  <div class="chat-item-text" title="${escapeHtml(c.title)}">
+                <div class="sidebar-chat-item ${isActive}" data-chat-id="${escapeHtml(c.id)}">
+                  <button class="chat-item-text" title="${escapeHtml(c.title)}">
                     ${escapeHtml(c.title)}
-                  </div>
+                  </button>
                   <button type="button" class="btn-chat-menu" data-chat-id="${escapeHtml(c.id)}" aria-label="Conversation Options" title="Options" onclick="event.stopPropagation();">
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                       <circle cx="12" cy="12" r="1"></circle>
@@ -221,7 +222,7 @@ export function renderSidebarChats(searchQuery = '', onSelectChat, onRefresh) {
     item.addEventListener('click', e => {
       if (e.target.closest('.btn-chat-menu')) return;
       const chatId = item.dataset.chatId;
-      setActiveChatId(chatId);
+
       if (typeof onSelectChat === 'function') onSelectChat(chatId);
     });
   });
@@ -265,7 +266,7 @@ function showChatContextMenu(event, chatId, onRefresh) {
   // Position relative to click
   const rect = event.currentTarget.getBoundingClientRect();
   menu.style.position = 'fixed';
-  menu.style.top = `${rect.bottom + 4}px`;
+  menu.style.top = `${Math.min(rect.bottom + 4, innerHeight - 108)}px`;
   menu.style.left = `${Math.min(rect.left, window.innerWidth - 150)}px`;
   menu.style.zIndex = '1000';
 
@@ -295,8 +296,6 @@ function showChatContextMenu(event, chatId, onRefresh) {
   });
 }
 
-/**
- * Render and update the Header Model Selector
 let currentModelSelectCallback = null;
 
 /**
@@ -317,9 +316,9 @@ export function updateModelSelector(onModelSelect) {
 
   if (!provider || available.length === 0) {
     btn.innerHTML = `
-      <span class="model-badge">No Provider</span>
-      <span class="model-name">Configure in Settings</span>
-      <svg class="chevron-down" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="m12 2 9 5v10l-9 5-9-5V7ZM3 7l9 5 9-5M12 12v10"/></svg>
+      <span class="model-name">Select model</span>
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
         <polyline points="6 9 12 15 18 9"></polyline>
       </svg>
     `;
@@ -350,10 +349,10 @@ export function updateModelSelector(onModelSelect) {
             .map(m => {
               const isSelected = prov.providerId === provider.id && m === model;
               return `
-                <div class="model-option ${isSelected ? 'selected' : ''}" data-provider-id="${escapeHtml(prov.providerId)}" data-model="${escapeHtml(m)}">
+                <button role="menuitem" class="model-option ${isSelected ? 'selected' : ''}" data-provider-id="${escapeHtml(prov.providerId)}" data-model="${escapeHtml(m)}">
                   <span>${escapeHtml(m)}</span>
                   ${isSelected ? '<span class="check-mark">✓</span>' : ''}
-                </div>
+                </button>
               `;
             })
             .join('')}
@@ -388,24 +387,13 @@ export function updateModelSelector(onModelSelect) {
 export function renderChatArea(chat, handlers = {}) {
   const container = document.getElementById('chat-messages-container');
   const emptyState = document.getElementById('chat-empty-state');
-  const noProviderState = document.getElementById('chat-no-provider-state');
-  if (!container) return;
-
-  const providers = getProviders();
-  if (providers.length === 0) {
-    container.innerHTML = '';
-    container.style.display = 'none';
-    if (emptyState) emptyState.style.display = 'none';
-    if (noProviderState) noProviderState.style.display = 'flex';
-    return;
-  }
-
-  if (noProviderState) noProviderState.style.display = 'none';
+  document.getElementById('view-chat').classList.toggle('welcome', !chat?.messages?.length);
+  document.querySelector('#connect-provider span').textContent = getProviders().length ? 'Manage providers' : 'Connect provider';
 
   if (!chat || !chat.messages || chat.messages.length === 0) {
     container.innerHTML = '';
     container.style.display = 'none';
-    if (emptyState) emptyState.style.display = 'flex';
+    if (emptyState) emptyState.style.display = 'block';
     return;
   }
 
@@ -440,16 +428,16 @@ export function renderChatArea(chat, handlers = {}) {
       devMetricsHtml = `
         <div class="dev-metrics-badge">
           <span>Model: ${escapeHtml(msg.metrics.model || chat.model || 'N/A')}</span>
-          <span>Status: ${msg.metrics.status || 200}</span>
-          <span>Latency: ${msg.metrics.durationMs || 0}ms</span>
+          <span>Status: ${escapeHtml(msg.metrics.status || 200)}</span>
+          <span>Latency: ${escapeHtml(msg.metrics.durationMs || 0)}ms</span>
           <span>Stream: ${msg.metrics.streaming ? 'Yes' : 'No'}</span>
-          <span>Size: ${msg.metrics.responseSize || 0} B</span>
+          <span>Size: ${escapeHtml(msg.metrics.responseSize || 0)} B</span>
         </div>
       `;
     }
 
     html += `
-      <div class="message-row ${isUser ? 'user-row' : 'assistant-row'}" id="msg-${msg.id}" data-id="${msg.id}">
+      <div class="message-row ${isUser ? 'user-row' : 'assistant-row'}" id="msg-${escapeHtml(msg.id)}" data-id="${escapeHtml(msg.id)}">
         <div class="message-avatar">
           ${isUser ? 'You' : 'AI'}
         </div>
@@ -463,16 +451,17 @@ export function renderChatArea(chat, handlers = {}) {
             ${devMetricsHtml}
           </div>
           <div class="message-actions-bar">
+            ${isUser && index === totalMessages - 1 ? '<button class="btn-msg-action btn-regen-msg">Retry</button>' : ''}
             ${
               isUser
-                ? `<button type="button" class="btn-msg-action btn-edit-msg" data-id="${msg.id}" title="Edit message">
+                ? `<button type="button" class="btn-msg-action btn-edit-msg" data-id="${escapeHtml(msg.id)}" title="Edit message">
                     <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                       <path d="M12 20h9"></path>
                       <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
                     </svg>
                     Edit
                   </button>`
-                : `<button type="button" class="btn-msg-action btn-copy-msg" data-id="${msg.id}" title="Copy response">
+                : `<button type="button" class="btn-msg-action btn-copy-msg" data-id="${escapeHtml(msg.id)}" title="Copy response">
                     <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                       <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
                       <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
@@ -589,10 +578,10 @@ export function updateStreamingMessage(assistantMsgId, accumulatedText) {
   let row = document.getElementById(`msg-${assistantMsgId}`);
   const container = document.getElementById('chat-messages-container');
   const emptyState = document.getElementById('chat-empty-state');
-  const noProviderState = document.getElementById('chat-no-provider-state');
+
 
   if (emptyState) emptyState.style.display = 'none';
-  if (noProviderState) noProviderState.style.display = 'none';
+
   if (container) container.style.display = 'flex';
 
   const settings = getSettings();

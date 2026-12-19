@@ -6,26 +6,23 @@
 import { debounce } from './utils.js';
 import {
   getSettings,
-  saveSettings,
+  saveChat,
   getActiveChatId,
   setActiveChatId,
   getChatById,
-  getChats,
   getProviders
 } from './storage.js';
-import { getActiveProviderAndModel, setActiveProviderAndModel } from './providers.js';
+import { setActiveProviderAndModel } from './providers.js';
 import {
   submitUserMessage,
   regenerateLastResponse,
   editUserMessageAndResend,
   stopGeneration,
-  createNewConversation,
   getIsGenerating
 } from './chat.js';
 import {
   showToast,
   showConfirmModal,
-  showRenameModal,
   renderSidebarChats,
   updateModelSelector,
   renderChatArea,
@@ -50,8 +47,7 @@ const elements = {
   sidebar: document.getElementById('app-sidebar'),
   sidebarToggleBtn: document.getElementById('btn-sidebar-toggle'),
   sidebarBackdrop: document.getElementById('sidebar-backdrop'),
-  quickPrompts: document.querySelectorAll('.quick-prompt-card'),
-  btnOpenSettingsFromEmpty: document.querySelectorAll('.btn-trigger-settings')
+  quickPrompts: document.querySelectorAll('.quick-prompt-card')
 };
 
 /**
@@ -60,6 +56,7 @@ const elements = {
 export function initApp() {
   applyTheme(getSettings().theme);
   setupNavigation();
+  setupWorkspace();
   setupSidebarControls();
   setupChatInput();
   setupModelSelectorEvents();
@@ -84,7 +81,13 @@ export function initApp() {
  * Switch views based on hash (#chat, #settings)
  */
 function handleRouting() {
+  elements.modelSelectorDropdown.classList.remove('open');
+  elements.modelSelectorBtn.setAttribute('aria-expanded', 'false');
   const hash = window.location.hash || '#chat';
+  if (hash === '#settings' && getIsGenerating()) {
+    location.replace('#chat');
+    return;
+  }
 
   if (hash === '#settings') {
     elements.viewChat.style.display = 'none';
@@ -98,6 +101,7 @@ function handleRouting() {
     elements.viewChat.style.display = 'flex';
     elements.navSettingsBtn?.classList.remove('active');
     elements.navChatBtn?.classList.add('active');
+    if (!getIsGenerating()) renderCurrentChat();
   }
 
   // Close mobile sidebar on route change
@@ -108,8 +112,6 @@ function handleRouting() {
  * Handle when the user switches model/provider from the header dropdown
  */
 function handleModelSelect(providerId, model) {
-  const providers = getProviders();
-  const provider = providers.find(p => p.id === providerId);
   const activeChatId = getActiveChatId();
   if (activeChatId) {
     const chat = getChatById(activeChatId);
@@ -119,25 +121,12 @@ function handleModelSelect(providerId, model) {
       saveChat(chat);
     }
   }
-  showToast(`Switched to ${provider ? provider.name : 'Provider'} (${model})`, 'info', 2200);
 }
 
 /**
  * Refresh both sidebar and main chat views
  */
 function refreshAllViews() {
-  const activeChatId = getActiveChatId();
-  let chat = activeChatId ? getChatById(activeChatId) : null;
-
-  // If active chat doesn't exist anymore, check if other chats exist
-  if (!chat) {
-    const allChats = getChats();
-    if (allChats.length > 0) {
-      chat = allChats[0];
-      setActiveChatId(chat.id);
-    }
-  }
-
   renderSidebarChats(
     elements.searchChatsInput?.value || '',
     chatId => {
@@ -168,7 +157,9 @@ function renderCurrentChat() {
  * Load a specific chat
  */
 export function loadChat(chatId) {
-  if (!chatId) return;
+  if (!chatId || getIsGenerating()) return;
+  if (chatId !== getActiveChatId()) elements.chatInput.value = '';
+  closeMobileSidebar();
   setActiveChatId(chatId);
   const chat = getChatById(chatId);
   if (chat && chat.providerId && chat.model) {
@@ -194,7 +185,7 @@ export function loadChat(chatId) {
   elements.chatInput?.focus();
 }
 
-window.__selectChat = loadChat;
+
 
 /**
  * Apply theme: 'dark', 'light', or 'system'
@@ -229,6 +220,7 @@ window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', e =
  */
 function setupNavigation() {
   elements.navChatBtn?.addEventListener('click', () => {
+    closeMobileSidebar();
     window.location.hash = '#chat';
   });
 
@@ -236,14 +228,8 @@ function setupNavigation() {
     window.location.hash = '#settings';
   });
 
-  elements.btnOpenSettingsFromEmpty.forEach(btn => {
-    btn.addEventListener('click', () => {
-      window.location.hash = '#settings';
-    });
-  });
-
   elements.btnNewChat?.addEventListener('click', handleNewChat);
-  window.__startNewChat = handleNewChat;
+
 }
 
 /**
@@ -254,8 +240,9 @@ export function handleNewChat() {
     showToast('Please wait or stop the current generation first.', 'warning');
     return;
   }
-  const newChat = createNewConversation();
-  setActiveChatId(newChat.id);
+  setActiveChatId('');
+  elements.searchChatsInput.value = '';
+  closeMobileSidebar();
   if (elements.chatInput) {
     elements.chatInput.value = '';
     elements.chatInput.style.height = 'auto';
@@ -271,6 +258,10 @@ export function handleNewChat() {
  */
 function setupSidebarControls() {
   elements.sidebarToggleBtn?.addEventListener('click', () => {
+    if (!matchMedia('(max-width: 768px)').matches) {
+      document.body.classList.remove('collapsed');
+      return;
+    }
     elements.sidebar?.classList.toggle('mobile-open');
     elements.sidebarBackdrop?.classList.toggle('active');
   });
@@ -304,6 +295,7 @@ function closeMobileSidebar() {
 function setupModelSelectorEvents() {
   elements.modelSelectorBtn?.addEventListener('click', e => {
     e.stopPropagation();
+    if (!getProviders().length) return openProviders();
     const isOpen = elements.modelSelectorDropdown?.classList.contains('open');
     if (isOpen) {
       elements.modelSelectorDropdown?.classList.remove('open');
@@ -340,7 +332,7 @@ function setupChatInput() {
   // Enter to send
   textarea.addEventListener('keydown', e => {
     const settings = getSettings();
-    if (e.key === 'Enter' && !e.shiftKey && settings.enterToSend) {
+    if (!e.isComposing && e.key === 'Enter' && !e.shiftKey && settings.enterToSend) {
       e.preventDefault();
       handleSendMessage();
     }
@@ -352,7 +344,6 @@ function setupChatInput() {
   // Stop button click
   elements.btnStop?.addEventListener('click', () => {
     stopGeneration();
-    setGeneratingState(false);
     showToast('Generation cancelled.', 'info', 2000);
   });
 
@@ -374,6 +365,12 @@ function setupChatInput() {
  * Switch Send / Stop buttons in UI
  */
 function setGeneratingState(generating) {
+  elements.viewChat.classList.toggle('generating', generating);
+  elements.modelSelectorBtn.disabled = generating;
+  document.getElementById('connect-provider').disabled = generating;
+  elements.sidebar.inert = generating;
+  elements.viewSettings.inert = generating;
+  elements.sidebarToggleBtn.disabled = generating;
   if (generating) {
     if (elements.btnSend) elements.btnSend.style.display = 'none';
     if (elements.btnStop) elements.btnStop.style.display = 'inline-flex';
@@ -393,12 +390,15 @@ function setGeneratingState(generating) {
  */
 async function handleSendMessage() {
   const text = elements.chatInput?.value.trim();
-  if (!text || getIsGenerating()) return;
+  if (getIsGenerating()) return;
+  if (!text && getProviders().length) {
+    elements.chatInput.focus();
+    return;
+  }
 
   const providers = getProviders();
   if (providers.length === 0) {
-    showToast('No AI provider configured. Configure one in Settings.', 'error');
-    window.location.hash = '#settings';
+    openProviders();
     return;
   }
 
@@ -408,122 +408,85 @@ async function handleSendMessage() {
     elements.chatInput.style.height = 'auto';
   }
 
-  setGeneratingState(true);
-
-  await submitUserMessage(text, {
-    onChatUpdated: () => {
-      renderSidebarChats(
-        elements.searchChatsInput?.value || '',
-        chatId => loadChat(chatId),
-        refreshAllViews
-      );
-      renderCurrentChat();
-    },
-    onGenerationStart: assistantMsgId => {
-      updateStreamingMessage(assistantMsgId, '');
-    },
-    onToken: (assistantMsgId, fullText) => {
-      updateStreamingMessage(assistantMsgId, fullText);
-    },
-    onGenerationEnd: () => {
-      renderCurrentChat();
-      setGeneratingState(false);
-    },
-    onGenerationAborted: () => {
-      renderCurrentChat();
-      setGeneratingState(false);
-    },
-    onError: errMsg => {
-      showToast(errMsg, 'error', 6000);
-      renderCurrentChat();
-      setGeneratingState(false);
-    },
-    onStateReset: () => {
-      setGeneratingState(false);
-    }
-  });
+  try {
+    await runGeneration(callbacks => submitUserMessage(text, callbacks));
+  } catch (error) {
+    elements.chatInput.value = text;
+    showToast(error.message, 'error');
+  }
 }
 
-/**
- * Regenerate last response pipeline
- */
-async function handleRegenerate() {
+function handleRegenerate() {
+  return runGeneration(regenerateLastResponse);
+}
+
+function handleEditMessage(id, text) {
+  return runGeneration(callbacks => editUserMessageAndResend(id, text, callbacks));
+}
+
+async function runGeneration(start) {
   if (getIsGenerating()) return;
-
   setGeneratingState(true);
+  try {
+    await start({
+      onChatUpdated: chat => renderChatArea(chat),
+      onGenerationStart: id => updateStreamingMessage(id, ''),
+      onToken: updateStreamingMessage,
+      onError: message => showToast(message, 'error', 6000)
+    });
+  } finally {
+    setGeneratingState(false);
+    refreshAllViews();
+  }
+}
 
-  await regenerateLastResponse({
-    onChatUpdated: () => {
-      renderCurrentChat();
-    },
-    onGenerationStart: assistantMsgId => {
-      updateStreamingMessage(assistantMsgId, '');
-    },
-    onToken: (assistantMsgId, fullText) => {
-      updateStreamingMessage(assistantMsgId, fullText);
-    },
-    onGenerationEnd: () => {
-      renderCurrentChat();
-      setGeneratingState(false);
-    },
-    onGenerationAborted: () => {
-      renderCurrentChat();
-      setGeneratingState(false);
-    },
-    onError: errMsg => {
-      showToast(errMsg, 'error', 6000);
-      renderCurrentChat();
-      setGeneratingState(false);
-    },
-    onStateReset: () => {
-      setGeneratingState(false);
+function openProviders() {
+  const showForm = () => {
+    const editor = document.getElementById('provider-inline-editor');
+    document.querySelector('[data-section="providers"]').click();
+    if (!getProviders().length && editor.hidden) {
+      document.getElementById('btn-open-add-provider-modal').click();
+    }
+    elements.viewSettings.scrollTop = 0;
+  };
+  window.addEventListener('hashchange', showForm, { once: true });
+  location.hash = '#settings';
+}
+
+function setupWorkspace() {
+  const lines = document.querySelector('.waves g');
+  for (let i = 0; i < 36; i++) {
+    const path = document.createElementNS(lines.namespaceURI, 'path');
+    path.setAttribute('d', 'M-10 ' + (85 + i * 4) +
+      ' C190 ' + (40 + i * 9) + ' 265 ' + (365 - i * 6) + ' 595 200' +
+      ' S965 ' + (25 + i * 9) + ' 1210 ' + (165 - i * 3));
+    lines.append(path);
+  }
+  document.getElementById('collapse').onclick = () => {
+    if (matchMedia('(max-width: 768px)').matches) closeMobileSidebar();
+    else document.body.classList.add('collapsed');
+  };
+  document.getElementById('theme-toggle').onclick = () => {
+    const theme = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
+    document.querySelector('input[name="theme-option"][value="' + theme + '"]').click();
+  };
+  document.getElementById('connect-provider').onclick = openProviders;
+  window.addEventListener('keydown', e => {
+    if (e.key === 'Escape') {
+      const modal = document.querySelector('.modal-overlay.active');
+      if (modal) return modal.querySelector('.btn-modal-close').click();
+      document.querySelector('.chat-dropdown-menu')?.remove();
+      elements.modelSelectorDropdown.classList.remove('open');
+      elements.modelSelectorBtn.setAttribute('aria-expanded', 'false');
+      closeMobileSidebar();
+    }
+    if (!document.querySelector('.modal-overlay.active') && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      handleNewChat();
     }
   });
 }
 
-/**
- * Edit user message pipeline
- */
-async function handleEditMessage(messageId, newContent) {
-  if (getIsGenerating()) return;
-
-  setGeneratingState(true);
-
-  await editUserMessageAndResend(messageId, newContent, {
-    onChatUpdated: () => {
-      renderCurrentChat();
-      renderSidebarChats(
-        elements.searchChatsInput?.value || '',
-        chatId => loadChat(chatId),
-        refreshAllViews
-      );
-    },
-    onGenerationStart: assistantMsgId => {
-      updateStreamingMessage(assistantMsgId, '');
-    },
-    onToken: (assistantMsgId, fullText) => {
-      updateStreamingMessage(assistantMsgId, fullText);
-    },
-    onGenerationEnd: () => {
-      renderCurrentChat();
-      setGeneratingState(false);
-    },
-    onGenerationAborted: () => {
-      renderCurrentChat();
-      setGeneratingState(false);
-    },
-    onError: errMsg => {
-      showToast(errMsg, 'error', 6000);
-      renderCurrentChat();
-      setGeneratingState(false);
-    },
-    onStateReset: () => {
-      setGeneratingState(false);
-    }
-  });
-}
-
-// Bootstrap on DOM ready
 if (document.readyState === 'loading') {
   document.addEventListener('DOMContentLoaded', initApp);
 } else {

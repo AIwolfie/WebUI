@@ -217,7 +217,7 @@ export async function sendChatRequest({
   }
 
   // Process Streaming Response
-  if (stream && response.body) {
+  if (stream && response.body && !response.headers.get('content-type')?.includes('json')) {
     const reader = response.body.getReader();
     const decoder = new TextDecoder('utf-8');
     let accumulatedText = '';
@@ -225,47 +225,32 @@ export async function sendChatRequest({
     let bytesReceived = 0;
 
     try {
-      while (true) {
+      readStream: while (true) {
         const { done, value } = await reader.read();
-        if (done) break;
-
-        bytesReceived += value.byteLength;
-        buffer += decoder.decode(value, { stream: true });
-
+        bytesReceived += value?.byteLength || 0;
+        buffer += done ? decoder.decode() + '\n' : decoder.decode(value, { stream: true });
         const lines = buffer.split('\n');
-        buffer = lines.pop() || '';
-
+        buffer = lines.pop();
         for (const line of lines) {
-          const trimmed = line.trim();
-          if (!trimmed || trimmed.startsWith(':')) continue;
-
-          if (trimmed.startsWith('data:')) {
-            const dataStr = trimmed.slice(5).trim();
-            if (dataStr === '[DONE]') {
-              continue;
-            }
-
-            try {
-              const parsed = JSON.parse(dataStr);
-              const choice = parsed.choices?.[0];
-              const token =
-                choice?.delta?.content ||
-                choice?.message?.content ||
-                choice?.text ||
-                '';
-
-              if (token) {
-                accumulatedText += token;
-                if (typeof onToken === 'function') {
-                  onToken(token, accumulatedText);
-                }
-              }
-            } catch {
-              // Non-JSON chunk, ignore
-            }
+          if (!line.trimStart().startsWith('data:')) continue;
+          const data = line.trimStart().slice(5).trim();
+          if (data === '[DONE]') {
+            await reader.cancel();
+            break readStream;
+          }
+          if (!data) continue;
+          const parsed = JSON.parse(data);
+          if (parsed.error) throw new Error(parsed.error.message || String(parsed.error));
+          const choice = parsed.choices?.[0];
+          const token = choice?.delta?.content || choice?.message?.content || choice?.text;
+          if (token) {
+            accumulatedText += token;
+            onToken?.(token, accumulatedText);
           }
         }
+        if (done) break;
       }
+      if (!accumulatedText) throw new Error('No text returned. Check your provider and model.');
     } catch (streamErr) {
       if (signal?.aborted) {
         throw new Error('Generation stopped by user.');
@@ -296,6 +281,7 @@ export async function sendChatRequest({
     data.content ||
     '';
 
+  if (!content) throw new Error(data.error?.message || 'No text returned. Check your provider and model.');
   return {
     content,
     metrics: {
