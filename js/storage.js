@@ -89,6 +89,7 @@ export function saveProvider(provider) {
 
   const cleanProvider = {
     id: provider.id || generateId(),
+    apiType: provider.apiType === 'anthropic' ? 'anthropic' : 'openai',
     name: (provider.name || 'Unnamed Provider').trim(),
     baseUrl: (provider.baseUrl || '').trim(),
     apiKey: (provider.apiKey || '').trim(),

@@ -1,51 +1,55 @@
-/**
- * Localhost AI Chat - OpenAI-Compatible API Client with Automatic CORS Bypass
- * Pure Vanilla JavaScript ES Module (Zero External Dependencies)
- */
-
-/**
- * Normalize Base URL and append /chat/completions safely
- * @param {string} baseUrl
- * @returns {string} Fully qualified completions endpoint
- */
-export function buildChatCompletionsUrl(baseUrl) {
-  if (!baseUrl || typeof baseUrl !== 'string') {
-    throw new Error('Base URL is required.');
+// OpenAI-compatible Chat Completions and Anthropic-compatible Messages.
+function endpointFor(baseUrl, resource) {
+  const url = new URL(baseUrl.trim());
+  if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) {
+    throw new Error('Enter a valid HTTP or HTTPS base URL.');
   }
-
-  let cleanUrl = baseUrl.trim().replace(/\/+$/, '');
-
-  if (cleanUrl.endsWith('/chat/completions')) {
-    return cleanUrl;
-  }
-
-  if (cleanUrl.endsWith('/v1')) {
-    return `${cleanUrl}/chat/completions`;
-  }
-
-  if (/\/v1(?:\/|$)/.test(cleanUrl)) {
-    return `${cleanUrl}/chat/completions`;
-  }
-
-  // Standard OpenAI-compatible format
-  return `${cleanUrl}/v1/chat/completions`;
+  url.hash = '';
+  const path = url.pathname.replace(/\/+$/, '').replace(/\/(chat\/completions|messages|models)$/, '');
+  // Preserve existing gateway prefixes and fully qualified chat endpoints.
+  const explicit = /\/(chat\/completions|messages|models)\/?$/.test(url.pathname);
+  const prefix = explicit || /\/v\d+(?:\/|$)/.test(path) ? path : path + '/v1';
+  url.pathname = prefix + '/' + resource;
+  return url.href;
 }
 
-/**
- * Construct authorization and content headers
- * @param {string} apiKey
- * @returns {Object}
- */
-export function getAuthHeaders(apiKey) {
-  const headers = {
-    'Content-Type': 'application/json'
-  };
+export function buildChatCompletionsUrl(baseUrl, apiType) {
+  return endpointFor(baseUrl, apiType === 'anthropic' ? 'messages' : 'chat/completions');
+}
 
-  if (apiKey && apiKey.trim()) {
-    headers['Authorization'] = `Bearer ${apiKey.trim()}`;
+export function getAuthHeaders(apiKey, apiType) {
+  const headers = { 'Content-Type': 'application/json' };
+  const key = apiKey?.trim();
+  if (apiType === 'anthropic') {
+    headers['anthropic-version'] = '2023-06-01';
+    if (key) headers['x-api-key'] = key;
+  } else if (key) {
+    headers.Authorization = 'Bearer ' + key;
   }
-
   return headers;
+}
+
+export async function fetchModels({ baseUrl, apiKey, apiType, signal }) {
+  const url = new URL(endpointFor(baseUrl, 'models'));
+  const headers = getAuthHeaders(apiKey, apiType);
+  delete headers['Content-Type'];
+  const models = new Set();
+  const cursors = new Set();
+  while (true) {
+    const response = await fetchWithProxyFallback(url.href, { method: 'GET', headers, signal });
+    if (!response.ok) throw new Error('HTTP ' + response.status);
+    const page = await response.json();
+    const items = Array.isArray(page) ? page : page.data ?? page.models;
+    if (!Array.isArray(items)) throw new Error('Invalid model list');
+    for (const item of items) {
+      const id = typeof item === 'string' ? item : item?.id ?? item?.name;
+      if (typeof id === 'string' && id.trim()) models.add(id.trim());
+    }
+    if (!page.has_more || !page.last_id || cursors.has(page.last_id)) break;
+    cursors.add(page.last_id);
+    url.searchParams.set('after_id', page.last_id);
+  }
+  return [...models];
 }
 
 /**
@@ -74,7 +78,7 @@ export function isCorsOrNetworkError(error) {
 async function fetchWithProxyFallback(endpoint, options) {
   try {
     // 1. First attempt direct browser-to-API request
-    const response = await fetch(endpoint, options);
+    const response = await fetch(endpoint, { ...options, redirect: 'error' });
     return response;
   } catch (err) {
     if (options.signal?.aborted) {
@@ -91,7 +95,7 @@ async function fetchWithProxyFallback(endpoint, options) {
         };
 
         const proxyResponse = await fetch('/api/proxy', {
-          method: 'POST',
+          method: options.method,
           headers: proxyHeaders,
           body: options.body,
           signal: options.signal
@@ -126,6 +130,7 @@ async function fetchWithProxyFallback(endpoint, options) {
  */
 export async function sendChatRequest({
   baseUrl,
+  apiType,
   apiKey,
   model,
   messages,
@@ -133,8 +138,8 @@ export async function sendChatRequest({
   signal,
   onToken
 }) {
-  const endpoint = buildChatCompletionsUrl(baseUrl);
-  const headers = getAuthHeaders(apiKey);
+  const endpoint = buildChatCompletionsUrl(baseUrl, apiType);
+  const headers = getAuthHeaders(apiKey, apiType);
 
   const payload = {
     model: model || 'default',
@@ -144,6 +149,13 @@ export async function sendChatRequest({
     })),
     stream: Boolean(stream)
   };
+
+  if (apiType === 'anthropic') {
+    payload.max_tokens = 4096;
+    const system = messages.filter(m => m.role === 'system').map(m => m.content).join('\n');
+    if (system) payload.system = system;
+    payload.messages = payload.messages.filter(m => m.role !== 'system');
+  }
 
   const startTime = performance.now();
   let response;
@@ -175,6 +187,7 @@ export async function sendChatRequest({
       console.warn('[API] Streaming unsupported by endpoint, retrying without stream.');
       return sendChatRequest({
         baseUrl,
+        apiType,
         apiKey,
         model,
         messages,
@@ -242,7 +255,13 @@ export async function sendChatRequest({
           const parsed = JSON.parse(data);
           if (parsed.error) throw new Error(parsed.error.message || String(parsed.error));
           const choice = parsed.choices?.[0];
-          const token = choice?.delta?.content || choice?.message?.content || choice?.text;
+          if (parsed.type === 'message_stop') {
+            await reader.cancel();
+            break readStream;
+          }
+          const token = apiType === 'anthropic'
+            ? parsed.delta?.text || parsed.content_block?.text
+            : choice?.delta?.content || choice?.message?.content || choice?.text;
           if (token) {
             accumulatedText += token;
             onToken?.(token, accumulatedText);
@@ -278,7 +297,9 @@ export async function sendChatRequest({
   const content =
     data.choices?.[0]?.message?.content ||
     data.choices?.[0]?.text ||
-    data.content ||
+    (Array.isArray(data.content)
+      ? data.content.filter(block => block.type === 'text').map(block => block.text).join('')
+      : data.content) ||
     '';
 
   if (!content) throw new Error(data.error?.message || 'No text returned. Check your provider and model.');
@@ -302,7 +323,7 @@ export async function sendChatRequest({
  * @param {string} [options.model]
  * @returns {Promise<{ok: boolean, status: number, message: string}>}
  */
-export async function testConnection({ baseUrl, apiKey, model }) {
+export async function testConnection({ baseUrl, apiType, apiKey, model }) {
   if (!baseUrl) {
     return {
       ok: false,
@@ -311,11 +332,12 @@ export async function testConnection({ baseUrl, apiKey, model }) {
     };
   }
 
-  const endpoint = buildChatCompletionsUrl(baseUrl);
-  const headers = getAuthHeaders(apiKey);
+  const endpoint = buildChatCompletionsUrl(baseUrl, apiType);
+  const headers = getAuthHeaders(apiKey, apiType);
 
+  if (!model) return { ok: false, status: 0, message: 'Select or enter a model to test.' };
   const testPayload = {
-    model: model || 'gpt-4o-mini',
+    model,
     messages: [
       {
         role: 'user',

@@ -21,7 +21,7 @@
 
 ## ⚡ Overview
 
-**Localhost AI** is a lightweight, self-hosted web interface designed for chatting with any **OpenAI-compatible LLM provider** (OpenAI, DeepSeek, TokenHarbor, Groq, Ollama, OpenRouter, LM Studio, or custom gateways).
+**Localhost AI** is a lightweight, self-hosted web interface designed for chatting with **OpenAI-compatible or Anthropic-compatible providers** (OpenAI, DeepSeek, TokenHarbor, Groq, Ollama, OpenRouter, LM Studio, or custom gateways).
 
 It runs directly in your browser, streams responses token-by-token in real time, and stores all conversation history and API keys in your browser's `localStorage`.
 
@@ -100,10 +100,13 @@ python -m http.server 8000
 
 ## 🔌 Supported AI Providers
 
-Localhost AI works with any provider that supports the standard OpenAI `/v1/chat/completions` API format:
+Open **Settings → Providers → Add Provider**. Choose a preset or select the API format, then enter a name, the trusted base URL and your API key. The app requests the model list automatically. Check the models you want in the chat menu. Providers may also list non-chat models.
 
-| Provider | Default Base URL | Example Models |
-| :--- | :--- | :--- |
+Use **Fetch models** to retry or query a keyless server. If discovery is unavailable, type a model ID manually. You can combine manual and discovered models. Older providers use OpenAI format by default.
+
+| Provider | Base URL | Example models |
+| --- | --- | --- |
+| **Anthropic** | https://api.anthropic.com/v1 | Choose an available Claude model |
 | **OpenAI** | `https://api.openai.com/v1` | `gpt-4o`, `gpt-4o-mini`, `gpt-4-turbo` |
 | **DeepSeek** | `https://api.deepseek.com/v1` | `deepseek-chat`, `deepseek-reasoner` |
 | **TokenHarbor** | `https://tokenharbor.ai/v1` | `deepseek-v4.1-flash:free` |

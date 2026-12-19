@@ -196,7 +196,7 @@
             <div class="settings-section-header">
               <div class="section-title-group">
                 <h2 class="settings-section-title">AI Providers</h2>
-                <div class="settings-section-desc">Connect a local or hosted OpenAI-compatible model.</div>
+                <div class="settings-section-desc">Connect an OpenAI or Anthropic compatible endpoint.</div>
               </div>
               <button type="button" class="btn btn-primary" id="btn-open-add-provider-modal">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -221,6 +221,10 @@
                   <button type="button" class="preset-chip" data-preset="openai">
                     <span class="preset-chip-name">OpenAI</span>
                     <span class="preset-chip-url">api.openai.com</span>
+                  </button>
+                  <button type="button" class="preset-chip" data-preset="anthropic">
+                    <span class="preset-chip-name">Anthropic</span>
+                    <span class="preset-chip-url">api.anthropic.com</span>
                   </button>
                   <button type="button" class="preset-chip" data-preset="deepseek">
                     <span class="preset-chip-name">DeepSeek</span>
@@ -250,10 +254,17 @@
               </div>
 
               <form id="provider-form">
+                <div class="form-group">
+                  <label class="form-label" for="provider-api-type">API format</label>
+                  <select id="provider-api-type" class="input-field">
+                    <option value="openai">OpenAI · Chat Completions</option>
+                    <option value="anthropic">Anthropic · Messages</option>
+                  </select>
+                </div>
                 <div class="form-grid-2">
                   <div class="form-group">
-                    <label class="form-label" for="provider-name">Provider Name <span class="required">*</span></label>
-                    <input type="text" class="input-field" id="provider-name" placeholder="e.g. OpenAI, DeepSeek, Local Ollama" required>
+                    <label class="form-label" for="provider-name">Provider name (optional)</label>
+                    <input type="text" class="input-field" id="provider-name" placeholder="Defaults to the host name">
                   </div>
 
                   <div class="form-group">
@@ -263,9 +274,9 @@
                 </div>
 
                 <div class="form-group">
-                  <label class="form-label" for="provider-api-key">API Key (Optional for local Ollama)</label>
+                  <label class="form-label" for="provider-api-key">API key (optional for local models)</label>
                   <div class="password-input-group">
-                    <input type="password" class="input-field" id="provider-api-key" placeholder="sk-••••••••••••••••••••••••••••••••" autocomplete="off">
+                    <input type="password" class="input-field" id="provider-api-key" placeholder="Paste your API key" autocomplete="off">
                     <button type="button" class="btn-toggle-password" id="btn-toggle-key-visibility" aria-label="Show API Key" title="Show/Hide Key">
                       <svg class="eye-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                         <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
@@ -276,20 +287,15 @@
                 </div>
 
                 <div class="form-group">
-                  <label class="form-label">Configured Models <span class="required">*</span></label>
-                  <div class="models-input-container" id="provider-models-inputs">
-                    <div class="model-input-row">
-                      <input type="text" class="input-field model-name-input" placeholder="e.g. gpt-4o, deepseek-chat" value="" required>
-                      <button type="button" class="btn btn-icon-only btn-remove-model" title="Remove Model" aria-label="Remove Model">
-                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                          <line x1="18" y1="6" x2="6" y2="18"></line>
-                          <line x1="6" y1="6" x2="18" y2="18"></line>
-                        </svg>
-                      </button>
-                    </div>
+                  <div class="model-heading">
+                    <strong>Models</strong>
+                    <button type="button" class="btn btn-secondary btn-sm" id="fetch-models">Fetch models</button>
                   </div>
+                  <p id="model-status" role="status">Enter a base URL and key to find models, or enter a model ID below.</p>
+                  <div id="discovered-models" role="group" aria-label="Available models" hidden></div>
+                  <div class="models-input-container" id="provider-models-inputs"></div>
                   <button type="button" class="btn btn-secondary btn-sm" id="btn-add-model-input">
-                    + Add Another Model
+                    + Add manually
                   </button>
                 </div>
 

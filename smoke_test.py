@@ -11,8 +11,41 @@ class Provider(BaseHTTPRequestHandler):
     mode = 'stream'
     release = Event()
 
+    def do_GET(self):
+        assert self.path.startswith('/v1/models')
+        if self.mode == 'unavailable':
+            self.send_error(404)
+            return
+        if self.headers.get('x-api-key'):
+            assert self.headers['x-api-key'] == 'test-anthropic'
+            assert self.headers['anthropic-version'] and not self.headers.get('Authorization')
+            data = {'data': [{'id': 'claude-test'}], 'has_more': True, 'last_id': 'claude-test'}
+            if 'after_id=claude-test' in self.path:
+                data = {'data': [{'id': 'claude-second'}]}
+        else:
+            assert self.headers['Authorization'] == 'Bearer test-openai'
+            data = {'data': [{'id': 'llama3'}, {'id': 'mistral'}, {'id': 'mistral'}]}
+        self.send_response(200)
+        self.send_header('Content-Type', 'application/json')
+        self.end_headers()
+        self.wfile.write(json.dumps(data).encode())
+
     def do_POST(self):
         request = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+        if self.path == '/v1/messages':
+            assert self.headers['x-api-key'] == 'test-anthropic'
+            assert self.headers['anthropic-version'] and not self.headers.get('Authorization')
+            assert request['max_tokens'] > 0 and request['model'] == 'manual-chat'
+            self.send_response(200)
+            if request.get('stream'):
+                self.send_header('Content-Type', 'text/event-stream')
+                self.end_headers()
+                self.wfile.write(b'data: {"type":"content_block_delta","delta":{"type":"text_delta","text":"Claude reply"}}\n\ndata: {"type":"message_stop"}\n\n')
+            else:
+                self.send_header('Content-Type', 'application/json')
+                self.end_headers()
+                self.wfile.write(b'{"content":[{"type":"text","text":"OK"}]}')
+            return
         assert self.path == '/v1/chat/completions'
         assert request['messages'][-1]['role'] == 'user'
         self.send_response(401 if self.mode == 'fail' else 200)
@@ -42,16 +75,29 @@ def check(page):
     page.on('pageerror', lambda error: errors.append(str(error)))
     page.set_default_timeout(4000)
     page.goto(start(LocalhostAIHandler))
+    # Paired inline snippets used to trigger italics inside the parser's markers.
+    snippets = '1. **Example**: `first_name`/`second_name` and `Ctrl+Alt+F1`\n2. `a`/`b`'
+    rendered = page.evaluate("""async text => {
+        const {renderMarkdown} = await import('./js/markdown.js');
+        const el = document.createElement('div');
+        el.innerHTML = renderMarkdown(text);
+        return [...el.querySelectorAll('li code')].map(code => code.textContent);
+    }""", snippets)
+    assert rendered == ['first_name', 'second_name', 'Ctrl+Alt+F1', 'a', 'b']
     provider = start(Provider)
     click = page.click
     find = page.locator
     click('.quick-prompt-card')
     draft = page.input_value('#chat-input-textarea')
     click('#connect-provider')
-    click('[data-preset=ollama]')
+    page.fill('#provider-api-key', 'test-openai')
     page.fill('#provider-base-url', provider + '/v1')
+    page.press('#provider-base-url', 'Tab')
+    expect(find('#discovered-models input')).to_have_count(2)
+    find('#discovered-models input').last.check()
+    page.fill('.model-name-input', 'custom')
     click('#btn-add-model-input')
-    expect(find('.model-name-input')).to_have_count(4)
+    expect(find('.model-name-input')).to_have_count(2)
     find('.btn-remove-model').last.click()
     click('#btn-toggle-key-visibility')
     expect(find('#provider-api-key')).to_have_attribute('type', 'text')
@@ -60,7 +106,7 @@ def check(page):
     click('#btn-send-message')
     expect(find('.assistant-row strong')).to_have_text('world')
     click('#model-selector-btn')
-    find('.model-option').nth(1).click()
+    find('.model-option').filter(has_text='mistral').click()
     Provider.mode = 'fail'
     click('.btn-regen-msg')
     expect(find('.toast-error')).to_be_visible()
@@ -103,6 +149,31 @@ def check(page):
     click('#btn-back-to-chat')
     expect(find('.welcome')).to_be_visible()
     expect(find('#connect-provider')).to_contain_text('Connect provider')
+    click('#connect-provider')
+    click('[data-preset=anthropic]')
+    expect(find('#provider-api-type')).to_have_value('anthropic')
+    page.fill('#provider-base-url', provider)
+    page.fill('#provider-api-key', 'test-anthropic')
+    expect(find('#discovered-models input')).to_have_count(2)
+    Provider.mode = 'unavailable'
+    page.fill('.model-name-input', 'manual-chat')
+    click('#fetch-models')
+    expect(find('#model-status')).to_contain_text('404')
+    expect(find('.model-name-input')).to_have_value('manual-chat')
+    find('#discovered-models input').first.uncheck()
+    click('#btn-test-connection')
+    expect(find('#connection-test-result')).to_contain_text('Connection successful')
+    click('#btn-save-provider')
+    page.fill('#chat-input-textarea', 'Hello')
+    click('#btn-send-message')
+    expect(find('.assistant-row')).to_contain_text('Claude reply')
+    page.reload()
+    click('#connect-provider')
+    click('.btn-edit-provider')
+    expect(find('#provider-api-type')).to_have_value('anthropic')
+    expect(find('.model-name-input')).to_have_value('manual-chat')
+    page.fill('#provider-base-url', 'https://example.invalid/v1')
+    expect(find('#provider-api-key')).to_have_value('')
     assert not errors, errors
 
 

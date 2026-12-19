@@ -14,9 +14,20 @@ import os
 PORT = 8000
 DIRECTORY = os.path.dirname(os.path.abspath(__file__))
 
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
 class LocalhostAIHandler(http.server.SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=DIRECTORY, **kwargs)
+
+    def do_GET(self):
+        if self.path == '/api/proxy':
+            self.handle_proxy()
+        else:
+            super().do_GET()
 
     def do_POST(self):
         """Proxy POST requests to bypass browser CORS restrictions"""
@@ -39,27 +50,27 @@ class LocalhostAIHandler(http.server.SimpleHTTPRequestHandler):
             self.wfile.write(b'{"error": "Missing x-target-url header"}')
             return
 
+        if self.command == 'GET' and not urllib.parse.urlsplit(target_url).path.endswith('/models'):
+            self.send_error(400, 'Expected model list endpoint')
+            return
+
         # Read request body
         content_length = int(self.headers.get('Content-Length', 0))
         post_data = self.rfile.read(content_length) if content_length > 0 else None
 
         # Build proxy request
-        req = urllib.request.Request(target_url, data=post_data, method='POST')
+        req = urllib.request.Request(target_url, data=post_data, method=self.command)
 
         # Forward headers
-        forward_headers = ['Authorization', 'Content-Type', 'Accept', 'User-Agent']
+        forward_headers = ['Authorization', 'x-api-key', 'anthropic-version', 'Content-Type', 'Accept', 'User-Agent']
         for h in forward_headers:
             val = self.headers.get(h)
             if val:
                 req.add_header(h, val)
 
-        # Fallback authorization header if passed via x-api-key
-        custom_key = self.headers.get('x-api-key')
-        if custom_key and not self.headers.get('Authorization'):
-            req.add_header('Authorization', f"Bearer {custom_key.strip()}")
-
         try:
-            with urllib.request.urlopen(req, timeout=120) as response:
+            opener = urllib.request.build_opener(NoRedirect)
+            with opener.open(req, timeout=120) as response:
                 self.send_response(response.status)
                 
                 self.send_header('Content-Type', response.headers.get('Content-Type', 'application/octet-stream'))
@@ -75,7 +86,7 @@ class LocalhostAIHandler(http.server.SimpleHTTPRequestHandler):
 
         except urllib.error.HTTPError as e:
             err_body = e.read()
-            self.send_response(e.code)
+            self.send_response(502 if 300 <= e.code < 400 else e.code)
             self.send_header('Content-Type', e.headers.get('Content-Type', 'application/json'))
             self.end_headers()
             self.wfile.write(err_body)

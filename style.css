@@ -1902,3 +1902,11 @@ body.compact-mode .message-bubble { font-size: 14px; }
 
 [data-theme="light"] #theme-toggle svg:first-child,
 [data-theme="dark"] #theme-toggle svg:last-child { display: none; }
+
+.model-heading { display: flex; align-items: center; justify-content: space-between; }
+#model-status { font-size: 13px; color: var(--text-secondary); margin: 8px 0 12px; }
+#discovered-models { max-height: 205px; overflow-y: auto; border: 1px solid var(--border-medium); border-radius: 10px; margin-bottom: 12px; }
+#discovered-models label { display: flex; gap: 10px; align-items: center; padding: 9px 12px; cursor: pointer; overflow-wrap: anywhere; }
+#discovered-models label:hover { background: var(--bg-hover); }
+#discovered-models label:has(:checked) { background: #9162ff15; }
+#discovered-models input { accent-color: var(--accent); flex: none; width: 16px; height: 16px; }

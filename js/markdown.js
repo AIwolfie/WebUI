@@ -16,10 +16,14 @@ import { escapeHtml } from './utils.js';
 export function renderMarkdown(markdown) {
   if (!markdown || typeof markdown !== 'string') return '';
 
+  // Use delimiters absent from this reply and invisible to emphasis parsing.
+  let marker = '\uE000';
+  while (markdown.includes(marker)) marker += '\uE001';
+
   // Extract code blocks first to protect their contents from inline replacements
   const codeBlocks = [];
   let processed = markdown.replace(/```([a-zA-Z0-9_-]*)\n([\s\S]*?)```/g, (match, lang, code) => {
-    const placeholder = `@@CODEBLOCK_${codeBlocks.length}@@`;
+    const placeholder = `${marker}B${codeBlocks.length}${marker}`;
     codeBlocks.push({
       lang: (lang || 'text').toLowerCase().trim(),
       code: code.replace(/\n$/, '')
@@ -30,13 +34,13 @@ export function renderMarkdown(markdown) {
   // Extract inline code
   const inlineCodes = [];
   processed = processed.replace(/`([^`\n]+)`/g, (match, code) => {
-    const placeholder = `@@INLINECODE_${inlineCodes.length}@@`;
+    const placeholder = `${marker}I${inlineCodes.length}${marker}`;
     inlineCodes.push(code);
     return placeholder;
   });
 
   // Escape HTML in the non-code text to strictly prevent XSS
-  processed = escapeHtml(processed);
+  processed = escapeHtml(processed.replace(/&#(?:x0*20|0*32);/gi, ' '));
 
   // Split into lines for block-level parsing
   const lines = processed.split('\n');
@@ -182,13 +186,13 @@ export function renderMarkdown(markdown) {
   let html = output.join('\n');
 
   // Re-insert Inline Code
-  html = html.replace(/@@INLINECODE_(\d+)@@/g, (match, idx) => {
+  html = html.replace(new RegExp(marker + 'I([0-9]+)' + marker, 'g'), (match, idx) => {
     const raw = inlineCodes[parseInt(idx, 10)] || '';
     return `<code class="inline-code">${escapeHtml(raw)}</code>`;
   });
 
   // Re-insert Code Blocks with header & copy button
-  html = html.replace(/@@CODEBLOCK_(\d+)@@/g, (match, idx) => {
+  html = html.replace(new RegExp(marker + 'B([0-9]+)' + marker, 'g'), (match, idx) => {
     const block = codeBlocks[parseInt(idx, 10)];
     if (!block) return '';
     const safeLang = escapeHtml(block.lang || 'text');
@@ -246,7 +250,7 @@ function parseInline(text) {
     // Strikethrough: ~~text~~
     .replace(/~~(.*?)~~/g, '<del>$1</del>')
     // Links: [text](url) - ensure safe schemes
-    .replace(/\[(.*?)\]\((https?:\/\/[^\s"'<>]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer" class="markdown-link">$1</a>');
+    .replace(/\[(.*?)\]\((https?:\/\/[^\s"'<>\uE000]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer" class="markdown-link">$1</a>');
 }
 
 /**

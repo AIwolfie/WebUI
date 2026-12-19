@@ -128,6 +128,7 @@ async function generate(callbacks, action, text, id) {
     callbacks.onGenerationStart?.(answer.id);
     const result = await sendChatRequest({
       baseUrl: provider.baseUrl,
+      apiType: provider.apiType,
       apiKey: provider.apiKey,
       model,
       messages: buildApiMessages(chat.messages),

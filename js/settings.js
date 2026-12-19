@@ -15,46 +15,43 @@ import {
   deleteAllChats,
   clearAllLocalData
 } from './storage.js';
-import { testConnection } from './api.js';
+import { fetchModels, testConnection } from './api.js';
 import { escapeHtml, formatBytes } from './utils.js';
 
 let editingProviderId = null;
 
 export const PROVIDER_PRESETS = {
+  anthropic: {
+    name: 'Anthropic',
+    baseUrl: 'https://api.anthropic.com/v1'
+  },
   openai: {
     name: 'OpenAI',
-    baseUrl: 'https://api.openai.com/v1',
-    models: ['gpt-4o', 'gpt-4o-mini', 'gpt-4-turbo']
+    baseUrl: 'https://api.openai.com/v1'
   },
   deepseek: {
     name: 'DeepSeek',
-    baseUrl: 'https://api.deepseek.com/v1',
-    models: ['deepseek-chat', 'deepseek-reasoner']
+    baseUrl: 'https://api.deepseek.com/v1'
   },
   tokenharbor: {
     name: 'TokenHarbor',
-    baseUrl: 'https://tokenharbor.ai/v1',
-    models: ['deepseek-v4.1-flash:free']
+    baseUrl: 'https://tokenharbor.ai/v1'
   },
   groq: {
     name: 'Groq',
-    baseUrl: 'https://api.groq.com/openai/v1',
-    models: ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant']
+    baseUrl: 'https://api.groq.com/openai/v1'
   },
   ollama: {
     name: 'Ollama (Local)',
-    baseUrl: 'http://localhost:11434/v1',
-    models: ['llama3', 'mistral', 'qwen2.5']
+    baseUrl: 'http://localhost:11434/v1'
   },
   openrouter: {
     name: 'OpenRouter',
-    baseUrl: 'https://openrouter.ai/api/v1',
-    models: ['anthropic/claude-3.5-sonnet', 'meta-llama/llama-3.3-70b-instruct']
+    baseUrl: 'https://openrouter.ai/api/v1'
   },
   lmstudio: {
     name: 'LM Studio (Local)',
-    baseUrl: 'http://localhost:1234/v1',
-    models: ['local-model']
+    baseUrl: 'http://localhost:1234/v1'
   }
 };
 
@@ -129,7 +126,7 @@ export function renderProvidersList(showToast, refreshApp) {
                 ${isActive ? '<span class="provider-badge-active">Active</span>' : ''}
               </div>
               <div class="provider-url-row">
-                <span class="url-label">Base URL:</span>
+                <span class="url-label">${p.apiType === 'anthropic' ? 'Anthropic' : 'OpenAI'}</span>
                 <span class="provider-card-url">${escapeHtml(p.baseUrl)}</span>
               </div>
             </div>
@@ -186,7 +183,125 @@ function setupProviderFormListeners(showToast, refreshApp) {
   const keyToggleBtn = document.getElementById('btn-toggle-key-visibility');
   const apiKeyInput = document.getElementById('provider-api-key');
 
+  const apiType = document.getElementById('provider-api-type');
+  const url = document.getElementById('provider-base-url');
+  const results = document.getElementById('discovered-models');
+  const status = document.getElementById('model-status');
+  const fetchButton = document.getElementById('fetch-models');
+  const hint = status.textContent;
+  let request;
+  let delay;
+  let keyOrigin;
+
+  function selectedModels() {
+    const inputs = [...modelsContainer.querySelectorAll('input'), ...results.querySelectorAll(':checked')];
+    return [...new Set(inputs.map(input => input.value.trim()).filter(Boolean))];
+  }
+
+  function resetDiscovery() {
+    clearTimeout(delay);
+    request?.abort();
+    results.replaceChildren();
+    results.hidden = true;
+    status.textContent = hint;
+    fetchButton.disabled = false;
+    connectionTestResult.style.display = 'none';
+  }
+
+  function discover(force = false) {
+    const previous = new Set(selectedModels());
+    const existing = force ? [...results.children] : [];
+    resetDiscovery();
+    const baseUrl = url.value.trim();
+    const apiKey = apiKeyInput.value.trim();
+    if (!URL.canParse(baseUrl) || !/^https?:\/\//i.test(baseUrl)) {
+      if (force) status.textContent = 'Enter a valid HTTP or HTTPS base URL first.';
+      return;
+    }
+    const host = new URL(baseUrl).hostname;
+    if (!force && !apiKey && !['localhost', '127.0.0.1', '[::1]'].includes(host)) return;
+
+    delay = setTimeout(async () => {
+      const controller = new AbortController();
+      request = controller;
+      const { signal } = controller;
+      const timeout = setTimeout(() => controller.abort('timeout'), 12000);
+      fetchButton.disabled = true;
+      status.textContent = 'Looking for models…';
+      try {
+        const ids = await fetchModels({ baseUrl, apiKey, apiType: apiType.value, signal });
+        if (signal.aborted) return;
+        const manual = new Set(selectedModels());
+        const choices = ids.filter(id => !manual.has(id));
+        const chooseFirst = !manual.size && !choices.some(id => previous.has(id));
+        choices.forEach((id, index) => {
+          const label = document.createElement('label');
+          const input = document.createElement('input');
+          input.type = 'checkbox';
+          input.value = id;
+          input.checked = previous.has(id) || (chooseFirst && index === 0);
+          label.append(input, id);
+          results.append(label);
+        });
+        results.hidden = !choices.length;
+        status.textContent = !ids.length ? 'No models returned. Enter a model ID below.'
+          : !choices.length ? 'All returned models are already configured.'
+          : ids.length + ' found. Select the chat models you want to use.';
+      } catch (error) {
+        if (signal.aborted && signal.reason !== 'timeout') return;
+        if (existing.length) {
+          results.append(...existing);
+          results.hidden = false;
+        }
+        const reason = signal.reason === 'timeout' ? 'Request timed out'
+          : /^HTTP \d+$/.test(error.message) ? error.message : 'Could not fetch models';
+        status.textContent = reason + '. Check the URL and key, retry, or enter a model ID below.';
+      } finally {
+        clearTimeout(timeout);
+        if (request.signal === signal) fetchButton.disabled = false;
+      }
+    }, force ? 0 : 650);
+  }
+
+  fetchButton.onclick = () => discover(true);
+  apiKeyInput.addEventListener('input', () => {
+    keyOrigin = URL.canParse(url.value) ? new URL(url.value).origin : null;
+    discover();
+  });
+  url.addEventListener('input', event => {
+    // Never automatically forward a saved key to a newly entered host.
+    if (keyOrigin && (!URL.canParse(url.value) || new URL(url.value).origin !== keyOrigin)) {
+      apiKeyInput.value = '';
+      keyOrigin = null;
+    }
+    resetDiscovery();
+    // Wait for a typed host to be committed before sending credentials.
+    if (event.inputType === 'insertFromPaste' && URL.canParse(url.value)) {
+      if (apiKeyInput.value) keyOrigin = new URL(url.value).origin;
+      discover();
+    }
+  });
+  url.addEventListener('change', () => {
+    if (apiKeyInput.value && URL.canParse(url.value)) keyOrigin = new URL(url.value).origin;
+    discover();
+  });
+  apiType.addEventListener('change', () => {
+    const preset = PROVIDER_PRESETS[apiType.value];
+    const other = PROVIDER_PRESETS[apiType.value === 'openai' ? 'anthropic' : 'openai'];
+    if (url.value === other.baseUrl) {
+      url.value = preset.baseUrl;
+      apiKeyInput.value = '';
+      keyOrigin = null;
+      const name = document.getElementById('provider-name');
+      if (name.value === other.name) name.value = preset.name;
+    }
+    url.placeholder = preset.baseUrl;
+    discover();
+  });
+
   const openEditor = (providerId = null) => {
+    resetDiscovery();
+    keyOrigin = null;
     editingProviderId = providerId;
     apiKeyInput.type = 'password';
     keyToggleBtn.setAttribute('aria-label', 'Show API Key');
@@ -206,6 +321,8 @@ function setupProviderFormListeners(showToast, refreshApp) {
         if (nameInput) nameInput.value = p.name || '';
         if (urlInput) urlInput.value = p.baseUrl || '';
         if (keyInput) keyInput.value = p.apiKey || '';
+        apiType.value = p.apiType || 'openai';
+        keyOrigin = URL.canParse(p.baseUrl) ? new URL(p.baseUrl).origin : null;
 
         if (modelsContainer) {
           modelsContainer.innerHTML = '';
@@ -223,6 +340,7 @@ function setupProviderFormListeners(showToast, refreshApp) {
       }
     }
 
+    url.placeholder = PROVIDER_PRESETS[apiType.value]?.baseUrl || PROVIDER_PRESETS.openai.baseUrl;
     if (inlineEditor) {
       inlineEditor.hidden = false;
       inlineEditor.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
@@ -231,6 +349,7 @@ function setupProviderFormListeners(showToast, refreshApp) {
   };
 
   const closeEditor = () => {
+    resetDiscovery();
     if (inlineEditor) inlineEditor.hidden = true;
     editingProviderId = null;
     if (form) form.reset();
@@ -255,11 +374,12 @@ function setupProviderFormListeners(showToast, refreshApp) {
       if (nameInput) nameInput.value = preset.name;
       if (urlInput) urlInput.value = preset.baseUrl;
 
-      if (modelsContainer && preset.models) {
-        modelsContainer.innerHTML = '';
-        preset.models.forEach(m => appendModelInput(modelsContainer, m));
-      }
-
+      url.placeholder = preset.baseUrl;
+      apiType.value = presetKey === 'anthropic' ? 'anthropic' : 'openai';
+      keyOrigin = new URL(preset.baseUrl).origin;
+      modelsContainer.replaceChildren();
+      appendModelInput(modelsContainer);
+      discover();
     });
   });
 
@@ -281,7 +401,9 @@ function setupProviderFormListeners(showToast, refreshApp) {
   // Add Model input field
   if (btnAddModel && modelsContainer) {
     btnAddModel.addEventListener('click', () => {
-      appendModelInput(modelsContainer, '');
+      const blank = [...modelsContainer.querySelectorAll('input')].find(input => !input.value.trim());
+      if (!blank) appendModelInput(modelsContainer);
+      (blank || modelsContainer.lastElementChild.querySelector('input')).focus();
     });
   }
 
@@ -306,8 +428,7 @@ function setupProviderFormListeners(showToast, refreshApp) {
     btnTestConnection.addEventListener('click', async () => {
       const baseUrl = document.getElementById('provider-base-url')?.value.trim();
       const apiKey = document.getElementById('provider-api-key')?.value.trim();
-      const modelInputs = modelsContainer?.querySelectorAll('input') || [];
-      const model = modelInputs[0]?.value.trim() || '';
+      const model = selectedModels()[0];
 
       if (!baseUrl) {
         connectionTestResult.className = 'test-result-box test-result-error';
@@ -324,7 +445,7 @@ function setupProviderFormListeners(showToast, refreshApp) {
       connectionTestResult.style.display = 'block';
 
       try {
-        const result = await testConnection({ baseUrl, apiKey, model });
+        const result = await testConnection({ baseUrl, apiKey, apiType: apiType.value, model });
         if (result.ok) {
           connectionTestResult.className = 'test-result-box test-result-success';
           connectionTestResult.innerHTML = `
@@ -358,15 +479,8 @@ function setupProviderFormListeners(showToast, refreshApp) {
       const name = document.getElementById('provider-name')?.value.trim();
       const baseUrl = document.getElementById('provider-base-url')?.value.trim();
       const apiKey = document.getElementById('provider-api-key')?.value.trim();
-      const modelInputs = modelsContainer?.querySelectorAll('input') || [];
-      const models = Array.from(modelInputs)
-        .map(input => input.value.trim())
-        .filter(Boolean);
+      const models = selectedModels();
 
-      if (!name) {
-        showToast('Provider Name is required', 'error');
-        return;
-      }
       if (!baseUrl) {
         showToast('Base URL is required', 'error');
         return;
@@ -378,13 +492,14 @@ function setupProviderFormListeners(showToast, refreshApp) {
 
       const providerData = {
         id: editingProviderId || undefined,
-        name,
+        apiType: apiType.value,
+        name: name || new URL(baseUrl).hostname,
         baseUrl,
         apiKey,
         models
       };
 
-      if (!/^https?:\/\//i.test(baseUrl)) {
+      if (!URL.canParse(baseUrl) || !/^https?:\/\//i.test(baseUrl)) {
         showToast('Use an HTTP or HTTPS provider URL.', 'error');
         return;
       }
@@ -396,7 +511,7 @@ function setupProviderFormListeners(showToast, refreshApp) {
       if (!settings.activeProviderId || settings.activeProviderId === saved.id) {
         saveSettings({
           activeProviderId: saved.id,
-          activeModel: models[0] || 'default'
+          activeModel: models.includes(settings.activeModel) ? settings.activeModel : models[0]
         });
       }
 
@@ -494,6 +609,7 @@ function setupProviderFormListeners(showToast, refreshApp) {
         try {
           const res = await testConnection({
             baseUrl: p.baseUrl,
+            apiType: p.apiType,
             apiKey: p.apiKey,
             model: p.models?.[0] || 'default'
           });
@@ -549,7 +665,7 @@ function appendModelInput(container, value = '') {
   const row = document.createElement('div');
   row.className = 'model-input-row';
   row.innerHTML = `
-    <input type="text" class="input-field model-name-input" placeholder="e.g. gpt-4o, deepseek-chat" value="${escapeHtml(value)}" required>
+    <input type="text" class="input-field model-name-input" aria-label="Manual model ID" placeholder="Enter a model ID manually" value="${escapeHtml(value)}">
     <button type="button" class="btn btn-icon-only btn-remove-model" title="Remove Model" aria-label="Remove Model">
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
         <line x1="18" y1="6" x2="6" y2="18"></line>
