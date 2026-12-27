@@ -609,7 +609,7 @@ export function appendThinking(id, chunk) {
   }
 }
 
-export function updateStreamingMessage(assistantMsgId, accumulatedText) {
+export function updateStreamingMessage(assistantMsgId, accumulatedText, thinkingOff = false) {
   let row = document.getElementById(`msg-${assistantMsgId}`);
   const container = document.getElementById('chat-messages-container');
   const emptyState = document.getElementById('chat-empty-state');
@@ -633,14 +633,14 @@ export function updateStreamingMessage(assistantMsgId, accumulatedText) {
           ${settings.showTimestamps ? `<span class="message-timestamp">${formatTime(new Date())}</span>` : ''}
         </div>
         <div class="message-bubble">
-          ${thinkingPanel()}
-          <div class="message-content-box"></div>
+          ${thinkingOff ? '' : thinkingPanel()}
+          <div class="message-content-box">${thinkingOff ? '<span class="streaming-indicator" role="status">Responding…</span>' : ''}</div>
         </div>
       </div>
     `;
     container.appendChild(row);
     const panel = row.querySelector('.thinking-panel');
-    panel.addEventListener('toggle', () => {
+    panel?.addEventListener('toggle', () => {
       if (panel.open && panel.classList.contains('pending')) {
         panel.scrollIntoView({ block: 'nearest' });
       }

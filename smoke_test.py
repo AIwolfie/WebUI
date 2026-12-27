@@ -8,6 +8,7 @@ from server import LocalhostAIHandler
 
 
 class Provider(BaseHTTPRequestHandler):
+    last_request = None
     mode = 'stream'
     release = Event()
     show_details = Event()
@@ -26,7 +27,9 @@ class Provider(BaseHTTPRequestHandler):
                 data = {'data': [{'id': 'claude-second'}]}
         else:
             assert self.headers['Authorization'] == 'Bearer test-openai'
-            data = {'data': [{'id': 'llama3'}, {'id': 'mistral'}, {'id': 'mistral'}]}
+            data = {'data': [{'id': 'llama3'}, {'id': 'mistral'}, {'id': 'mistral'},
+                             {'id': 'gpt-5.4'}, {'id': 'demo', 'reasoning': {
+                                 'mandatory': True, 'supported_efforts': ['high', 'low']}}]}
         self.send_response(200)
         self.send_header('Content-Type', 'application/json')
         self.end_headers()
@@ -34,11 +37,12 @@ class Provider(BaseHTTPRequestHandler):
 
     def do_POST(self):
         request = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+        Provider.last_request = request
         assert 'thinking' not in str(request['messages'])
         if self.path == '/v1/messages':
             assert self.headers['x-api-key'] == 'test-anthropic'
             assert self.headers['anthropic-version'] and not self.headers.get('Authorization')
-            assert request['max_tokens'] > 0 and request['model'] == 'manual-chat'
+            assert request['max_tokens'] > 0 and request['model'] == 'claude-sonnet-4-6'
             self.send_response(200)
             if request.get('stream'):
                 self.send_header('Content-Type', 'text/event-stream')
@@ -80,11 +84,39 @@ def start(handler):
     return f'http://127.0.0.1:{server.server_port}'
 
 
+def check_reasoning_profiles(page):
+    # Exercise provider-specific request fields without contacting any endpoint.
+    cases = [
+        ('openai', 'gpt-5.4', 'auto', 'medium', {}),
+        ('openai', 'gpt-4o', 'on', 'high', {}),
+        ('openai', 'o3-mini', 'off', 'low', {}),
+        ('openai', 'gpt-oss:20b', 'on', 'low', {'reasoning_effort': 'low'}),
+        ('openai', 'qwen3:8b', 'off', None, {'reasoning_effort': 'none'}),
+        ('openai', 'deepseek-v4-flash', 'on', 'high',
+         {'thinking': {'type': 'enabled'}, 'reasoning_effort': 'high'}),
+        ('anthropic', 'claude-sonnet-4-6', 'off', 'medium', {'thinking': {'type': 'disabled'}}),
+        ('anthropic', 'claude-sonnet-4-5-20250929', 'on', 'high',
+         {'thinking': {'type': 'enabled', 'budget_tokens': 4096}, 'max_tokens': 8192}),
+    ]
+    for api_type, model, mode, effort, expected in cases:
+        actual = page.evaluate("""async ([apiType, model, mode, effort]) => {
+            const { reasoningPreference, applyReasoning } = await import('./js/reasoning.js');
+            const provider = {id: 'example', apiType, baseUrl: 'http://localhost:11434/v1'};
+            const key = JSON.stringify([provider.id, model]);
+            const pref = reasoningPreference(provider, model, {[key]: {mode, effort}});
+            const payload = {max_tokens: 4096};
+            applyReasoning(payload, pref);
+            return payload;
+        }""", [api_type, model, mode, effort])
+        assert actual == {'max_tokens': 4096, **expected}, (model, actual)
+
+
 def check(page):
     errors = []
     page.on('pageerror', lambda error: errors.append(str(error)))
     page.set_default_timeout(4000)
     page.goto(start(LocalhostAIHandler))
+    check_reasoning_profiles(page)
     # Paired inline snippets used to trigger italics inside the parser's markers.
     snippets = '1. **Example**: `first_name`/`second_name` and `Ctrl+Alt+F1`\n2. `a`/`b`'
     rendered = page.evaluate("""async text => {
@@ -103,8 +135,9 @@ def check(page):
     page.fill('#provider-api-key', 'test-openai')
     page.fill('#provider-base-url', provider + '/v1')
     page.press('#provider-base-url', 'Tab')
-    expect(find('#discovered-models input')).to_have_count(2)
-    find('#discovered-models input').last.check()
+    expect(find('#discovered-models input')).to_have_count(4)
+    for option in find('#discovered-models input').all():
+        option.check()
     page.fill('.model-name-input', 'custom')
     click('#btn-add-model-input')
     expect(find('.model-name-input')).to_have_count(2)
@@ -113,6 +146,7 @@ def check(page):
     expect(find('#provider-api-key')).to_have_attribute('type', 'text')
     click('#btn-save-provider')
     expect(find('#chat-input-textarea')).to_have_value(draft)
+    expect(find('#thinking-control')).to_be_hidden()
     click('#btn-send-message')
     click('.thinking-panel summary')
     Provider.show_details.set()
@@ -122,6 +156,7 @@ def check(page):
     expect(find('.assistant-row .message-content-box')).to_be_empty()
     Provider.finish_answer.set()
     expect(find('.assistant-row strong')).to_have_text('world')
+    assert 'reasoning_effort' not in Provider.last_request
     expect(find('.thinking-body')).to_be_visible()
     click('.thinking-panel summary')
     expect(find('.thinking-body')).to_be_hidden()
@@ -153,6 +188,47 @@ def check(page):
     page.reload()
     expect(find('.assistant-row strong')).to_have_text('world')
     expect(find('#model-selector-btn')).to_contain_text('mistral')
+    Provider.mode = 'stream'
+
+    def select_model(name):
+        click('#model-selector-btn')
+        find('.model-option').filter(has_text=name).click()
+
+    def choose(selector):
+        click('#thinking-control')
+        click(selector)
+        page.keyboard.press('Escape')
+
+    select_model('gpt-5.4')
+    expect(find('#thinking-control')).to_contain_text('Auto')
+    choose('[data-effort=high]')
+    page.reload()
+    expect(find('#thinking-control')).to_contain_text('High')
+    click('.btn-regen-msg')
+    expect(find('.assistant-row strong')).to_have_text('world')
+    assert Provider.last_request['reasoning_effort'] == 'high'
+    choose('#thinking-options [data-mode=off]')
+    page.fill('#chat-input-textarea', 'Brief reply')
+    click('#btn-send-message')
+    expect(find('.assistant-row strong')).to_have_count(2)
+    assert Provider.last_request['reasoning_effort'] == 'none'
+    expect(find('.assistant-row').last.locator('.thinking-panel')).to_have_count(0)
+    select_model('demo')
+    click('#thinking-control')
+    expect(find('#thinking-options [data-mode=off]')).to_be_hidden()
+    expect(find('[data-effort=medium]')).to_be_hidden()
+    click('[data-effort=low]')
+    page.keyboard.press('Escape')
+    page.fill('#chat-input-textarea', 'Hello')
+    click('#btn-send-message')
+    expect(find('.assistant-row strong')).to_have_count(3)
+    assert Provider.last_request['reasoning'] == {'effort': 'low'}
+    select_model('gpt-5.4')
+    expect(find('#thinking-control')).to_contain_text('Off')
+    choose('#thinking-options [data-mode=on]')
+    expect(find('#thinking-control')).to_contain_text('High')
+    select_model('mistral')
+    expect(find('#thinking-control')).to_be_hidden()
     click('#theme-toggle')
     expect(find('html')).to_have_attribute('data-theme', 'dark')
     click('#nav-settings-btn')
@@ -177,24 +253,27 @@ def check(page):
     page.fill('#provider-api-key', 'test-anthropic')
     expect(find('#discovered-models input')).to_have_count(2)
     Provider.mode = 'unavailable'
-    page.fill('.model-name-input', 'manual-chat')
+    page.fill('.model-name-input', 'claude-sonnet-4-6')
     click('#fetch-models')
     expect(find('#model-status')).to_contain_text('404')
-    expect(find('.model-name-input')).to_have_value('manual-chat')
+    expect(find('.model-name-input')).to_have_value('claude-sonnet-4-6')
     find('#discovered-models input').first.uncheck()
     click('#btn-test-connection')
     expect(find('#connection-test-result')).to_contain_text('Connection successful')
     click('#btn-save-provider')
+    choose('#thinking-options [data-mode=on]')
     page.fill('#chat-input-textarea', 'Hello')
     click('#btn-send-message')
     expect(find('.assistant-row')).to_contain_text('Claude reply')
+    assert Provider.last_request['thinking'] == {'type': 'adaptive'}
+    assert Provider.last_request['output_config'] == {'effort': 'medium'}
     page.reload()
     click('.thinking-panel summary')
     expect(find('.thinking-body')).to_have_text('Shared summary')
     click('#connect-provider')
     click('.btn-edit-provider')
     expect(find('#provider-api-type')).to_have_value('anthropic')
-    expect(find('.model-name-input')).to_have_value('manual-chat')
+    expect(find('.model-name-input')).to_have_value('claude-sonnet-4-6')
     page.fill('#provider-base-url', 'https://example.invalid/v1')
     expect(find('#provider-api-key')).to_have_value('')
     assert not errors, errors

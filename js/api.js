@@ -1,3 +1,5 @@
+import { applyReasoning } from './reasoning.js';
+
 // OpenAI-compatible Chat Completions and Anthropic-compatible Messages.
 function endpointFor(baseUrl, resource) {
   const url = new URL(baseUrl.trim());
@@ -34,6 +36,7 @@ export async function fetchModels({ baseUrl, apiKey, apiType, signal }) {
   const headers = getAuthHeaders(apiKey, apiType);
   delete headers['Content-Type'];
   const models = new Set();
+  const modelReasoning = new Map();
   const cursors = new Set();
   while (true) {
     const response = await fetchWithProxyFallback(url.href, { method: 'GET', headers, signal });
@@ -43,13 +46,18 @@ export async function fetchModels({ baseUrl, apiKey, apiType, signal }) {
     if (!Array.isArray(items)) throw new Error('Invalid model list');
     for (const item of items) {
       const id = typeof item === 'string' ? item : item?.id ?? item?.name;
-      if (typeof id === 'string' && id.trim()) models.add(id.trim());
+      if (typeof id !== 'string' || !id.trim()) continue;
+      models.add(id.trim());
+      if (item.reasoning && typeof item.reasoning === 'object') {
+        const { supported_efforts, mandatory, default_effort } = item.reasoning;
+        modelReasoning.set(id.trim(), { supported_efforts, mandatory, default_effort });
+      }
     }
     if (!page.has_more || !page.last_id || cursors.has(page.last_id)) break;
     cursors.add(page.last_id);
     url.searchParams.set('after_id', page.last_id);
   }
-  return [...models];
+  return { ids: [...models], modelReasoning };
 }
 
 /**
@@ -187,6 +195,7 @@ export async function sendChatRequest({
   apiKey,
   model,
   messages,
+  reasoning,
   stream = true,
   signal,
   onToken,
@@ -211,6 +220,7 @@ export async function sendChatRequest({
     payload.messages = payload.messages.filter(m => m.role !== 'system');
   }
 
+  applyReasoning(payload, reasoning);
   const startTime = performance.now();
   let response;
 
@@ -237,7 +247,7 @@ export async function sendChatRequest({
       // ignore
     }
     const errText = JSON.stringify(errorJson || '').toLowerCase();
-    if (errText.includes('stream') || errText.includes('unsupported')) {
+    if (errText.includes('stream')) {
       console.warn('[API] Streaming unsupported by endpoint, retrying without stream.');
       return sendChatRequest({
         baseUrl,
@@ -245,6 +255,7 @@ export async function sendChatRequest({
         apiKey,
         model,
         messages,
+        reasoning,
         stream: false,
         signal,
         onToken,

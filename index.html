@@ -133,7 +133,31 @@
           <div class="chat-input-box">
             <textarea class="chat-input-textarea" id="chat-input-textarea" placeholder="Ask anything..." rows="1" aria-label="Chat prompt"></textarea>
             <div class="chat-input-actions">
-              <button class="connect-provider" id="connect-provider"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3v5m6-5v5M5 8h14M7 8v4a5 5 0 0 0 10 0V8M12 17v4"/></svg><span>Connect provider</span></button>
+              <button class="connect-provider" id="connect-provider" title="Provider settings"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3v5m6-5v5M5 8h14M7 8v4a5 5 0 0 0 10 0V8M12 17v4"/></svg><span>Connect provider</span></button>
+              <button type="button" id="thinking-control" popovertarget="thinking-options" hidden>
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M12 5a3 3 0 0 0-6 0v1a4 4 0 0 0-2 7 4 4 0 0 0 2 6 3 3 0 0 0 6 0V5a3 3 0 0 1 6 0v1a4 4 0 0 1 2 7 4 4 0 0 1-2 6 3 3 0 0 1-6 0M6 6v2m12-2v2M4 13h2a3 3 0 0 1 3 3m11-3h-2a3 3 0 0 0-3 3"/>
+                </svg>
+                <span>Thinking · Auto</span>
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m5 9 7 7 7-7"/></svg>
+              </button>
+              <div id="thinking-options" popover aria-label="Thinking settings" role="group">
+                <strong>Thinking</strong>
+                <div class="reasoning-choices" role="group" aria-label="Thinking mode">
+                  <button data-mode="auto">Auto</button>
+                  <button data-mode="off">Off</button>
+                  <button data-mode="on">On</button>
+                </div>
+                <div id="effort-options">
+                  <strong>Reasoning effort</strong>
+                  <div class="reasoning-choices" role="group" aria-label="Reasoning effort">
+                    <button data-effort="low">Low</button>
+                    <button data-effort="medium">Medium</button>
+                    <button data-effort="high">High</button>
+                  </div>
+                </div>
+                <p id="thinking-hint" aria-live="polite"></p>
+              </div>
               <button type="button" class="btn-send-message" id="btn-send-message" aria-label="Send message" title="Send message"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20V4M5 11l7-7 7 7"/></svg></button>
               <button type="button" class="btn-stop-generation" id="btn-stop-generation" aria-label="Stop generation">
                 <span class="stop-square">■</span>

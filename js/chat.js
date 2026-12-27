@@ -13,6 +13,7 @@ import {
 } from './storage.js';
 import { getActiveProviderAndModel } from './providers.js';
 import { sendChatRequest } from './api.js';
+import { reasoningPreference } from './reasoning.js';
 
 
 let currentAbortController = null;
@@ -125,15 +126,18 @@ async function generate(callbacks, action, text, id) {
   const { signal } = currentAbortController;
   try {
     callbacks.onChatUpdated?.(chat);
-    callbacks.onGenerationStart?.(answer.id);
+    const reasoning = reasoningPreference(provider, model, getSettings().reasoningPreferences);
+    callbacks.onGenerationStart?.(answer.id, reasoning?.mode === 'off');
     const result = await sendChatRequest({
       baseUrl: provider.baseUrl,
       apiType: provider.apiType,
       apiKey: provider.apiKey,
       model,
+      reasoning,
       messages: buildApiMessages(chat.messages),
       signal,
       onThinking(chunk) {
+        if (reasoning?.mode === 'off') return;
         answer.thinking = (answer.thinking || '') + chunk;
         callbacks.onThinking?.(answer.id, chunk);
       },

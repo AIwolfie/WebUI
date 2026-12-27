@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1280" height="306" viewBox="0 0 1280 306" role="img" aria-labelledby="title subtitle">
+  <title id="title">Localhost AI</title>
+  <desc id="subtitle">One chat workspace for local and hosted models.</desc>
+  <defs>
+    <linearGradient id="night" x2="1" y2=".25">
+      <stop stop-color="#100f20"/><stop offset=".46" stop-color="#191434"/><stop offset="1" stop-color="#382287"/>
+    </linearGradient>
+    <radialGradient id="glow">
+      <stop stop-color="#9e77ff" stop-opacity=".76"/><stop offset=".55" stop-color="#6840fc" stop-opacity=".43"/><stop offset="1" stop-color="#6337ff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="plate" x1="0" y1=".05" x2=".8" y2="1">
+      <stop stop-color="#faf3ff"/><stop offset=".35" stop-color="#b195ff"/><stop offset=".67" stop-color="#8d5dff"/><stop offset="1" stop-color="#5624ef"/>
+    </linearGradient>
+    <linearGradient id="rim">
+      <stop stop-color="#967fff"/><stop offset=".5" stop-color="#4c1dcd"/><stop offset="1" stop-color="#aa8cff"/>
+    </linearGradient>
+    <linearGradient id="line">
+      <stop stop-color="#9a86ff" stop-opacity="0"/><stop offset=".44" stop-color="#bfaeff"/><stop offset="1" stop-color="#d3ccff"/>
+    </linearGradient>
+    <pattern id="grid" width="28" height="28" patternUnits="userSpaceOnUse">
+      <circle cx="14" cy="14" r="1" fill="#ded6ff" opacity=".19"/>
+    </pattern>
+    <path id="wave" d="M452 292 C704 306 734 -35 937 113 S1129 362 1333 62"/>
+    <g id="ribbon">
+      <use xlink:href="#wave"/>
+      <use xlink:href="#wave" transform="translate(0 5)"/>
+      <use xlink:href="#wave" transform="translate(0 10)"/>
+      <use xlink:href="#wave" transform="translate(0 15)"/>
+      <use xlink:href="#wave" transform="translate(0 20)"/>
+    </g>
+    <path id="tile" d="M-112 -10 -18 -59 Q0 -68 18 -59 L112 -10 Q129 0 112 10 L18 59 Q0 68 -18 59 L-112 10 Q-129 0 -112 -10Z"/>
+    <g id="layer">
+      <use xlink:href="#tile" y="7" fill="url(#rim)"/>
+      <use xlink:href="#tile" fill="url(#plate)" stroke="#e4dbff" stroke-width="1.6"/>
+    </g>
+    <path id="spark" d="M0 -35 Q6 -5 47 0 Q6 5 0 35 Q-6 5 -47 0 Q-6 -5 0 -35Z" fill="white"/>
+    <clipPath id="frame"><rect width="1280" height="306" rx="26"/></clipPath>
+  </defs>
+  <g clip-path="url(#frame)">
+    <rect width="1280" height="306" fill="url(#night)"/>
+    <ellipse cx="997" cy="165" rx="443" ry="295" fill="url(#glow)"/>
+    <rect x="600" width="680" height="306" fill="url(#grid)"/>
+    <g fill="none" stroke="url(#line)" stroke-width="1.2" opacity=".42">
+      <use xlink:href="#ribbon" y="-48"/><use xlink:href="#ribbon" y="-23"/>
+      <use xlink:href="#ribbon" y="2"/><use xlink:href="#ribbon" y="27"/>
+      <use xlink:href="#ribbon" y="52"/><use xlink:href="#ribbon" y="77"/>
+    </g>
+    <g transform="translate(1006 103)">
+      <use xlink:href="#layer" y="95" opacity=".72"/>
+      <use xlink:href="#layer" y="48" opacity=".9"/>
+      <use xlink:href="#layer"/>
+      <use xlink:href="#spark"/>
+    </g>
+    <use xlink:href="#spark" transform="translate(1166 61) scale(.24 .34)"/>
+    <use xlink:href="#spark" transform="translate(826 226) scale(.19 .27)"/>
+    <use xlink:href="#spark" transform="translate(862 204) scale(.08 .12)"/>
+    <g font-family="Arial, Helvetica, sans-serif">
+      <circle cx="84" cy="74" r="6" fill="#7de9c8"/>
+      <text x="103" y="80" font-size="17" fill="#cdc3ff" font-weight="bold" letter-spacing="3">SELF-HOSTED CHAT</text>
+      <text x="73" y="181" font-size="100" font-weight="bold" letter-spacing="-5" fill="white">Localhost <tspan fill="#b89aff">AI</tspan></text>
+      <text x="80" y="238" font-size="28" fill="#e0dafa">One workspace for local and hosted models.</text>
+    </g>
+  </g>
+</svg>

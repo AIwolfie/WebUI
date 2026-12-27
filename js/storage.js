@@ -24,6 +24,7 @@ const DEFAULT_SETTINGS = {
   devMode: false,
   activeProviderId: '',
   activeModel: '',
+  reasoningPreferences: {},
   customInstructions: ''
 };
 
@@ -90,6 +91,7 @@ export function saveProvider(provider) {
   const cleanProvider = {
     id: provider.id || generateId(),
     apiType: provider.apiType === 'anthropic' ? 'anthropic' : 'openai',
+    modelReasoning: provider.modelReasoning || {},
     name: (provider.name || 'Unnamed Provider').trim(),
     baseUrl: (provider.baseUrl || '').trim(),
     apiKey: (provider.apiKey || '').trim(),

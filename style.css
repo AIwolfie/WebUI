@@ -869,6 +869,54 @@ textarea::placeholder, input::placeholder { color: var(--text-muted); }
 .chat-input-actions { justify-content: space-between; }
 .connect-provider { color: var(--accent); background: #8758f512; padding: 7px 12px; border-radius: 10px; font-size: 13px; font-weight: 600; }
 .connect-provider:hover { background: var(--accent-glow); }
+#thinking-control {
+  margin-right: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: var(--bg-secondary);
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+#thinking-control:hover, #thinking-control[data-mode="on"] {
+  background: #8758f512;
+  color: var(--accent);
+}
+#thinking-options {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  width: min(304px, 100vw - 20px);
+  max-height: calc(100dvh - 16px);
+  padding: 18px;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  border: 1px solid var(--border-medium);
+  border-radius: 18px;
+  box-shadow: 0 12px 40px #20134426, 0 2px 6px #2013440d;
+  font-size: 14px;
+}
+.reasoning-choices {
+  margin: 7px 0 14px;
+  background: var(--bg-tertiary);
+  padding: 4px;
+  display: flex;
+  border-radius: 12px;
+  gap: 3px;
+}
+.reasoning-choices button { padding: 8px 0; font-size: 13px; font-weight: 600; flex: 1; border-radius: 9px; }
+.reasoning-choices button:hover { background: var(--bg-hover); }
+.reasoning-choices button[aria-pressed="true"] { background: var(--accent); color: var(--accent-text); }
+#thinking-hint { color: var(--text-secondary); font-size: 13px; }
+@media (max-width: 480px) {
+  .chat-input-actions:has(#thinking-control:not([hidden])) .connect-provider span { display: none; }
+  #thinking-control { padding-inline: 6px; gap: 4px; }
+  .chat-input-actions { flex-wrap: wrap; }
+}
 .btn-send-message { background: #7044e9; color: white; width: 40px; height: 40px; border-radius: 50%; display: inline-flex; justify-content: center; align-items: center; }
 .btn-stop-generation { display: none; align-items: center; gap: 6px; background: var(--danger-bg); color: var(--danger); padding: 8px 14px; border-radius: 12px; }
 .quick-prompts-grid { display: none; justify-content: center; flex-wrap: wrap; margin-top: 25px; gap: 10px; }

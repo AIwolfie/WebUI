@@ -192,6 +192,8 @@ function setupProviderFormListeners(showToast, refreshApp) {
   let request;
   let delay;
   let keyOrigin;
+  let discovered = new Map();
+  let discoverySource;
 
   function selectedModels() {
     const inputs = [...modelsContainer.querySelectorAll('input'), ...results.querySelectorAll(':checked')];
@@ -229,8 +231,10 @@ function setupProviderFormListeners(showToast, refreshApp) {
       fetchButton.disabled = true;
       status.textContent = 'Looking for models…';
       try {
-        const ids = await fetchModels({ baseUrl, apiKey, apiType: apiType.value, signal });
+        const { ids, modelReasoning } = await fetchModels({ baseUrl, apiKey, apiType: apiType.value, signal });
         if (signal.aborted) return;
+        discovered = modelReasoning;
+        discoverySource = baseUrl;
         const manual = new Set(selectedModels());
         const choices = ids.filter(id => !manual.has(id));
         const chooseFirst = !manual.size && !choices.some(id => previous.has(id));
@@ -301,6 +305,8 @@ function setupProviderFormListeners(showToast, refreshApp) {
 
   const openEditor = (providerId = null) => {
     resetDiscovery();
+    discovered = new Map();
+    discoverySource = null;
     keyOrigin = null;
     editingProviderId = providerId;
     apiKeyInput.type = 'password';
@@ -322,6 +328,8 @@ function setupProviderFormListeners(showToast, refreshApp) {
         if (urlInput) urlInput.value = p.baseUrl || '';
         if (keyInput) keyInput.value = p.apiKey || '';
         apiType.value = p.apiType || 'openai';
+        discovered = new Map(Object.entries(p.modelReasoning || {}));
+        discoverySource = p.baseUrl;
         keyOrigin = URL.canParse(p.baseUrl) ? new URL(p.baseUrl).origin : null;
 
         if (modelsContainer) {
@@ -490,19 +498,21 @@ function setupProviderFormListeners(showToast, refreshApp) {
         return;
       }
 
+      if (!URL.canParse(baseUrl) || !/^https?:\/\//i.test(baseUrl)) {
+        showToast('Use an HTTP or HTTPS provider URL.', 'error');
+        return;
+      }
       const providerData = {
         id: editingProviderId || undefined,
         apiType: apiType.value,
         name: name || new URL(baseUrl).hostname,
         baseUrl,
         apiKey,
-        models
+        models,
+        modelReasoning: discoverySource === baseUrl
+          ? Object.fromEntries(models.filter(id => discovered.has(id)).map(id => [id, discovered.get(id)]))
+          : {}
       };
-
-      if (!URL.canParse(baseUrl) || !/^https?:\/\//i.test(baseUrl)) {
-        showToast('Use an HTTP or HTTPS provider URL.', 'error');
-        return;
-      }
       const first = !getProviders().length;
       const saved = saveProvider(providerData);
 

@@ -6,13 +6,15 @@
 import { debounce } from './utils.js';
 import {
   getSettings,
+  saveSettings,
   saveChat,
   getActiveChatId,
   setActiveChatId,
   getChatById,
   getProviders
 } from './storage.js';
-import { setActiveProviderAndModel } from './providers.js';
+import { getActiveProviderAndModel, setActiveProviderAndModel } from './providers.js';
+import { reasoningPreference } from './reasoning.js';
 import {
   submitUserMessage,
   regenerateLastResponse,
@@ -61,6 +63,7 @@ export function initApp() {
   setupSidebarControls();
   setupChatInput();
   setupModelSelectorEvents();
+  setupThinkingControls();
 
   // Initialize Settings module
   initSettingsView({
@@ -113,6 +116,7 @@ function handleRouting() {
  * Handle when the user switches model/provider from the header dropdown
  */
 function handleModelSelect(providerId, model) {
+  refreshThinkingControls();
   const activeChatId = getActiveChatId();
   if (activeChatId) {
     const chat = getChatById(activeChatId);
@@ -138,7 +142,73 @@ function refreshAllViews() {
   );
 
   updateModelSelector(handleModelSelect);
+  refreshThinkingControls();
   renderCurrentChat();
+}
+
+function currentThinking() {
+  const { provider, model } = getActiveProviderAndModel();
+  return reasoningPreference(provider, model, getSettings().reasoningPreferences);
+}
+
+function refreshThinkingControls() {
+  const control = document.getElementById('thinking-control');
+  const panel = document.getElementById('thinking-options');
+  const pref = currentThinking();
+  control.hidden = !pref;
+  if (!pref) {
+    panel.hidePopover?.();
+    return;
+  }
+  const { mode, effort, efforts, canDisable } = pref;
+  const label = mode === 'on' && effort ? effort : mode;
+  control.querySelector('span').textContent = 'Thinking · ' + label[0].toUpperCase() + label.slice(1);
+  control.dataset.mode = mode;
+  panel.querySelectorAll('[data-mode]').forEach(button => {
+    button.hidden = button.dataset.mode === 'off' && !canDisable;
+    button.setAttribute('aria-pressed', button.dataset.mode === mode);
+  });
+  document.getElementById('effort-options').hidden = !efforts.length;
+  panel.querySelectorAll('[data-effort]').forEach(button => {
+    button.hidden = !efforts.includes(button.dataset.effort);
+    button.setAttribute('aria-pressed', mode === 'on' && button.dataset.effort === effort);
+  });
+  document.getElementById('thinking-hint').textContent = !efforts.length ? 'This model sets its own effort level.' : {
+    auto: canDisable ? 'Use the model’s default. Choose an effort to turn thinking on.' : 'Thinking is required. Auto uses the default effort.',
+    off: 'Thinking is off. Choose an effort to turn it back on.',
+    on: 'Higher effort can use more tokens and take longer.'
+  }[mode];
+}
+
+function setupThinkingControls() {
+  const panel = document.getElementById('thinking-options');
+  const control = document.getElementById('thinking-control');
+  const position = () => {
+    if (!panel.matches(':popover-open')) return;
+    const rect = control.getBoundingClientRect();
+    panel.style.left = Math.max(10, Math.min(rect.left, innerWidth - panel.offsetWidth - 10)) + 'px';
+    const box = control.closest('.chat-input-box').getBoundingClientRect();
+    const above = box.top - panel.offsetHeight - 8;
+    const below = box.bottom + 8;
+    const top = above >= 8 ? above : below + panel.offsetHeight <= innerHeight - 8
+      ? below : rect.top - panel.offsetHeight - 8;
+    panel.style.top = Math.max(8, top) + 'px';
+  };
+  panel.addEventListener('toggle', position);
+  window.addEventListener('resize', position);
+  elements.viewChat.addEventListener('scroll', position);
+  panel.addEventListener('click', event => {
+    const button = event.target.closest('button');
+    const pref = currentThinking();
+    if (!button || !pref || getIsGenerating()) return;
+    const mode = button.dataset.mode || 'on';
+    const effort = button.dataset.effort || pref.effort;
+    saveSettings({ reasoningPreferences: {
+      ...getSettings().reasoningPreferences, [pref.key]: { mode, effort }
+    } });
+    refreshThinkingControls();
+    position();
+  });
 }
 
 /**
@@ -368,6 +438,8 @@ function setupChatInput() {
 function setGeneratingState(generating) {
   elements.viewChat.classList.toggle('generating', generating);
   elements.modelSelectorBtn.disabled = generating;
+  document.getElementById('thinking-control').disabled = generating;
+  if (generating) document.getElementById('thinking-options').hidePopover?.();
   document.getElementById('connect-provider').disabled = generating;
   elements.sidebar.inert = generating;
   elements.viewSettings.inert = generating;
@@ -431,9 +503,9 @@ async function runGeneration(start) {
   try {
     await start({
       onChatUpdated: chat => renderChatArea(chat),
-      onGenerationStart: id => updateStreamingMessage(id, ''),
+      onGenerationStart: (id, off) => updateStreamingMessage(id, '', off),
       onThinking: appendThinking,
-      onToken: updateStreamingMessage,
+      onToken: (id, text) => updateStreamingMessage(id, text),
       onError: message => showToast(message, 'error', 6000)
     });
   } finally {
