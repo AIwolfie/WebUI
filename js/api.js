@@ -116,6 +116,58 @@ async function fetchWithProxyFallback(endpoint, options) {
   }
 }
 
+// Only display text the endpoint explicitly returns. Ignore signatures and
+// redacted or encrypted blocks.
+function reasoningText(part) {
+  if (!part) return '';
+  const text = part.reasoning_content || part.reasoning || part.thinking;
+  if (typeof text === 'string') return text;
+  if (!Array.isArray(part.reasoning_details)) return '';
+  return part.reasoning_details.map(block => {
+    if (block.type === 'reasoning.summary') return block.summary;
+    if (block.type === 'reasoning.text') return block.text;
+    return '';
+  }).join('');
+}
+
+// Some local servers put a leading <think> block in the answer stream.
+// Hold partial delimiters across chunks without delaying normal answers.
+function splitThinking(onThinking, onAnswer) {
+  let state = 'start';
+  let pending = '';
+  return (chunk, done = false) => {
+    pending += chunk;
+    if (state === 'start') {
+      const start = pending.trimStart();
+      if (start.startsWith('<think>')) {
+        state = 'thinking';
+        pending = start.slice(7);
+      } else if (!done && '<think>'.startsWith(start)) {
+        return;
+      } else state = 'answer';
+    }
+    if (state === 'thinking') {
+      const end = pending.indexOf('</think>');
+      if (end < 0) {
+        let keep = 0;
+        if (!done) {
+          const tail = pending.lastIndexOf('<');
+          if (tail >= 0 && '</think>'.startsWith(pending.slice(tail))) keep = pending.length - tail;
+        }
+        const count = pending.length - keep;
+        if (count) onThinking(pending.slice(0, count));
+        pending = pending.slice(count);
+        return;
+      }
+      if (end) onThinking(pending.slice(0, end));
+      pending = pending.slice(end + 8);
+      state = 'answer';
+    }
+    if (pending) onAnswer(pending);
+    pending = '';
+  };
+}
+
 /**
  * Send chat request with streaming or non-streaming support
  * @param {Object} options
@@ -126,6 +178,7 @@ async function fetchWithProxyFallback(endpoint, options) {
  * @param {boolean} [options.stream=true]
  * @param {AbortSignal} [options.signal]
  * @param {Function} [options.onToken] - Called as tokens arrive: (chunkText, fullText)
+ * @param {Function} [options.onThinking] - Provider-supplied reasoning text chunks
  * @returns {Promise<{content: string, metrics: Object}>}
  */
 export async function sendChatRequest({
@@ -136,7 +189,8 @@ export async function sendChatRequest({
   messages,
   stream = true,
   signal,
-  onToken
+  onToken,
+  onThinking
 }) {
   const endpoint = buildChatCompletionsUrl(baseUrl, apiType);
   const headers = getAuthHeaders(apiKey, apiType);
@@ -193,7 +247,8 @@ export async function sendChatRequest({
         messages,
         stream: false,
         signal,
-        onToken
+        onToken,
+        onThinking
       });
     }
   }
@@ -229,11 +284,17 @@ export async function sendChatRequest({
     }
   }
 
+  let accumulatedText = '';
+  const emitThinking = chunk => { if (chunk) onThinking?.(chunk); };
+  const receive = splitThinking(emitThinking, token => {
+    accumulatedText += token;
+    onToken?.(token, accumulatedText);
+  });
+
   // Process Streaming Response
   if (stream && response.body && !response.headers.get('content-type')?.includes('json')) {
     const reader = response.body.getReader();
     const decoder = new TextDecoder('utf-8');
-    let accumulatedText = '';
     let buffer = '';
     let bytesReceived = 0;
 
@@ -259,17 +320,19 @@ export async function sendChatRequest({
             await reader.cancel();
             break readStream;
           }
+          const part = apiType === 'anthropic'
+            ? parsed.delta || parsed.content_block
+            : choice?.delta || choice?.message;
+          emitThinking(reasoningText(part));
           const token = apiType === 'anthropic'
             ? parsed.delta?.text || parsed.content_block?.text
             : choice?.delta?.content || choice?.message?.content || choice?.text;
-          if (token) {
-            accumulatedText += token;
-            onToken?.(token, accumulatedText);
-          }
+          if (typeof token === 'string') receive(token);
         }
         if (done) break;
       }
-      if (!accumulatedText) throw new Error('No text returned. Check your provider and model.');
+      receive('', true);
+      if (!accumulatedText.trim()) throw new Error('No answer returned. Check your provider and model.');
     } catch (streamErr) {
       if (signal?.aborted) {
         throw new Error('Generation stopped by user.');
@@ -302,9 +365,14 @@ export async function sendChatRequest({
       : data.content) ||
     '';
 
-  if (!content) throw new Error(data.error?.message || 'No text returned. Check your provider and model.');
+  emitThinking(reasoningText(data.choices?.[0]?.message));
+  if (Array.isArray(data.content)) {
+    for (const block of data.content) emitThinking(reasoningText(block));
+  }
+  receive(content, true);
+  if (!accumulatedText.trim()) throw new Error(data.error?.message || 'No answer returned. Check your provider and model.');
   return {
-    content,
+    content: accumulatedText,
     metrics: {
       status: response.status,
       durationMs,

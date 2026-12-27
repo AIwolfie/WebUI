@@ -766,10 +766,38 @@ th {
 .streaming-indicator .dot:nth-child(2) { animation-delay: 0.2s; }
 .streaming-indicator .dot:nth-child(3) { animation-delay: 0.4s; }
 
-.thinking-label {
-  margin-left: 6px;
-  font-size: 12.5px;
+.thinking-panel { margin-bottom: 8px; }
+.thinking-panel summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 36px;
+  padding: 4px 10px;
+  border-radius: 10px;
+  color: var(--text-secondary);
+  background: var(--bg-secondary);
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  list-style: none;
 }
+.thinking-panel summary::-webkit-details-marker { display: none; }
+.thinking-panel summary:hover, .thinking-panel[open] summary { color: var(--accent); }
+.thinking-panel[open] summary svg { transform: rotate(180deg); }
+.thinking-panel:not(.pending) .streaming-indicator { display: none; }
+.thinking-body {
+  max-height: min(32dvh, 320px);
+  overflow-y: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  border-left: 2px solid var(--accent);
+  margin: 8px 0 14px 6px;
+  padding: 4px 14px;
+  font-size: 14px;
+  line-height: 1.65;
+  color: var(--text-secondary);
+}
+.thinking-body:empty::before { content: "Waiting for details. Some models only share the final answer."; }
 
 @keyframes pulse-dot {
   0%, 80%, 100% { transform: scale(0.6); opacity: 0.4; }

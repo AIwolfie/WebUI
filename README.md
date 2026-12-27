@@ -160,6 +160,12 @@ agentWebUI/
 
 ---
 
+## Live thinking
+
+Expand **Thinking** during a reply to read details shared by the provider. If the endpoint only sends the answer, the waiting panel disappears when the answer starts. This display does not enable extra reasoning or change model settings.
+
+Shared details are stored with the reply in local chat history and backups. Copying an answer or continuing the conversation uses only the answer text.
+
 ## Browser checks
 
 Run `python smoke_test.py` with Python Playwright and its Chromium browser installed. This optional test starts temporary loopback servers and uses an isolated browser profile. It needs no API key.

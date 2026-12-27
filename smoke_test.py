@@ -10,6 +10,8 @@ from server import LocalhostAIHandler
 class Provider(BaseHTTPRequestHandler):
     mode = 'stream'
     release = Event()
+    show_details = Event()
+    finish_answer = Event()
 
     def do_GET(self):
         assert self.path.startswith('/v1/models')
@@ -32,6 +34,7 @@ class Provider(BaseHTTPRequestHandler):
 
     def do_POST(self):
         request = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+        assert 'thinking' not in str(request['messages'])
         if self.path == '/v1/messages':
             assert self.headers['x-api-key'] == 'test-anthropic'
             assert self.headers['anthropic-version'] and not self.headers.get('Authorization')
@@ -40,6 +43,7 @@ class Provider(BaseHTTPRequestHandler):
             if request.get('stream'):
                 self.send_header('Content-Type', 'text/event-stream')
                 self.end_headers()
+                self.wfile.write(b'data: {"type":"content_block_delta","delta":{"type":"thinking_delta","thinking":"Shared summary"}}\n\n')
                 self.wfile.write(b'data: {"type":"content_block_delta","delta":{"type":"text_delta","text":"Claude reply"}}\n\ndata: {"type":"message_stop"}\n\n')
             else:
                 self.send_header('Content-Type', 'application/json')
@@ -56,6 +60,12 @@ class Provider(BaseHTTPRequestHandler):
             return
         self.send_header('Content-Type', 'text/event-stream')
         self.end_headers()
+        if self.mode == 'stream':
+            self.show_details.wait(10)
+            self.wfile.write(b'data: {"choices":[{"delta":{"reasoning_content":"Checking "}}]}\n\n')
+            self.wfile.write(b'data: {"choices":[{"delta":{"reasoning":"<example>"}}]}\n\n')
+            self.wfile.flush()
+            self.finish_answer.wait(10)
         self.wfile.write(b'data: {"choices":[{"delta":{"content":"Hello **world**"}}]}\n\n')
         self.wfile.flush()
         if self.mode == 'slow':
@@ -104,7 +114,17 @@ def check(page):
     click('#btn-save-provider')
     expect(find('#chat-input-textarea')).to_have_value(draft)
     click('#btn-send-message')
+    click('.thinking-panel summary')
+    Provider.show_details.set()
+    expect(find('.thinking-body')).to_have_text('Checking <example>')
+    expect(find('.thinking-body')).to_be_visible()
+    expect(find('.thinking-body example')).to_have_count(0)
+    expect(find('.assistant-row .message-content-box')).to_be_empty()
+    Provider.finish_answer.set()
     expect(find('.assistant-row strong')).to_have_text('world')
+    expect(find('.thinking-body')).to_be_visible()
+    click('.thinking-panel summary')
+    expect(find('.thinking-body')).to_be_hidden()
     click('#model-selector-btn')
     find('.model-option').filter(has_text='mistral').click()
     Provider.mode = 'fail'
@@ -116,6 +136,7 @@ def check(page):
     page.fill('.inline-edit-textarea', 'Edited')
     click('.btn-save-edit')
     expect(find('.assistant-row')).to_contain_text('Recovered')
+    expect(find('.thinking-panel')).to_have_count(0)
     Provider.mode = 'slow'
     page.fill('#chat-input-textarea', 'Next')
     page.press('#chat-input-textarea', 'Enter')
@@ -168,6 +189,8 @@ def check(page):
     click('#btn-send-message')
     expect(find('.assistant-row')).to_contain_text('Claude reply')
     page.reload()
+    click('.thinking-panel summary')
+    expect(find('.thinking-body')).to_have_text('Shared summary')
     click('#connect-provider')
     click('.btn-edit-provider')
     expect(find('#provider-api-type')).to_have_value('anthropic')

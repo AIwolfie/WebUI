@@ -407,6 +407,8 @@ export function renderChatArea(chat, handlers = {}) {
 
   let html = '';
   const totalMessages = chat.messages.length;
+  const expanded = new Map([...container.querySelectorAll('.thinking-panel[open]')]
+    .map(panel => [panel.closest('.message-row').id, panel.querySelector('.thinking-body').scrollTop]));
 
   chat.messages.forEach((msg, index) => {
     const isUser = msg.role === 'user';
@@ -447,6 +449,7 @@ export function renderChatArea(chat, handlers = {}) {
             ${timeStr ? `<span class="message-timestamp">${timeStr}</span>` : ''}
           </div>
           <div class="message-bubble">
+            ${!isUser && msg.thinking ? thinkingPanel(msg.thinking) : ''}
             <div class="message-content-box">${contentHtml}</div>
             ${devMetricsHtml}
           </div>
@@ -488,6 +491,13 @@ export function renderChatArea(chat, handlers = {}) {
   });
 
   container.innerHTML = html;
+  for (const [id, scrollTop] of expanded) {
+    const panel = document.getElementById(id)?.querySelector('.thinking-panel');
+    if (panel) {
+      panel.open = true;
+      panel.querySelector('.thinking-body').scrollTop = scrollTop;
+    }
+  }
   setupCodeCopyButtons(container);
 
   // Bind message action buttons
@@ -574,6 +584,31 @@ function startEditingMessage(msgId, currentContent, onSave) {
  * @param {string} assistantMsgId
  * @param {string} accumulatedText
  */
+function thinkingPanel(text = '') {
+  return `<details class="thinking-panel${text ? '' : ' pending'}">
+    <summary>
+      <span class="streaming-indicator" aria-hidden="true"><span class="dot"></span><span class="dot"></span><span class="dot"></span></span>
+      <span class="thinking-label">${text ? 'Thinking details' : 'Thinking'}</span>
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+    </summary>
+    <div class="thinking-body" tabindex="0">${escapeHtml(text)}</div>
+  </details>`;
+}
+
+export function appendThinking(id, chunk) {
+  const body = document.getElementById('msg-' + id)?.querySelector('.thinking-body');
+  if (!body) return;
+  const area = document.getElementById('chat-scroll-area');
+  const atBottom = area.scrollHeight - area.scrollTop - area.clientHeight < 48;
+  const follow = body.scrollHeight - body.scrollTop - body.clientHeight < 24;
+  if (body.firstChild) body.firstChild.appendData(chunk);
+  else body.textContent = chunk;
+  if (body.parentElement.open && follow && getSettings().autoScroll) {
+    body.scrollTop = body.scrollHeight;
+    if (atBottom) scrollToBottom();
+  }
+}
+
 export function updateStreamingMessage(assistantMsgId, accumulatedText) {
   let row = document.getElementById(`msg-${assistantMsgId}`);
   const container = document.getElementById('chat-messages-container');
@@ -598,33 +633,34 @@ export function updateStreamingMessage(assistantMsgId, accumulatedText) {
           ${settings.showTimestamps ? `<span class="message-timestamp">${formatTime(new Date())}</span>` : ''}
         </div>
         <div class="message-bubble">
-          <div class="message-content-box">
-            <div class="streaming-indicator">
-              <span class="dot"></span><span class="dot"></span><span class="dot"></span>
-              <span class="thinking-label">AI is thinking...</span>
-            </div>
-          </div>
+          ${thinkingPanel()}
+          <div class="message-content-box"></div>
         </div>
       </div>
     `;
     container.appendChild(row);
+    const panel = row.querySelector('.thinking-panel');
+    panel.addEventListener('toggle', () => {
+      if (panel.open && panel.classList.contains('pending')) {
+        panel.scrollIntoView({ block: 'nearest' });
+      }
+    });
   }
 
   const contentBox = row.querySelector('.message-content-box');
-  if (contentBox) {
-    if (!accumulatedText) {
-      contentBox.innerHTML = `
-        <div class="streaming-indicator">
-          <span class="dot"></span><span class="dot"></span><span class="dot"></span>
-          <span class="thinking-label">AI is thinking...</span>
-        </div>
-      `;
-    } else {
-      contentBox.innerHTML = settings.markdownEnabled
-        ? renderMarkdown(accumulatedText)
-        : `<pre class="raw-text">${escapeHtml(accumulatedText)}</pre>`;
-      setupCodeCopyButtons(contentBox);
+  if (contentBox && accumulatedText) {
+    const panel = row.querySelector('.thinking-panel.pending');
+    if (panel) {
+      if (!panel.querySelector('.thinking-body').textContent) panel.remove();
+      else {
+        panel.classList.remove('pending');
+        panel.querySelector('.thinking-label').textContent = 'Thinking details';
+      }
     }
+    contentBox.innerHTML = settings.markdownEnabled
+      ? renderMarkdown(accumulatedText)
+      : `<pre class="raw-text">${escapeHtml(accumulatedText)}</pre>`;
+    setupCodeCopyButtons(contentBox);
   }
 
   if (settings.autoScroll) {

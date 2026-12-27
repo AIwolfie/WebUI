@@ -133,6 +133,10 @@ async function generate(callbacks, action, text, id) {
       model,
       messages: buildApiMessages(chat.messages),
       signal,
+      onThinking(chunk) {
+        answer.thinking = (answer.thinking || '') + chunk;
+        callbacks.onThinking?.(answer.id, chunk);
+      },
       onToken(chunk, fullText) {
         answer.content = fullText;
         callbacks.onToken?.(answer.id, fullText, chunk);

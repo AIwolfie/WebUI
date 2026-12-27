@@ -27,6 +27,7 @@ import {
   updateModelSelector,
   renderChatArea,
   updateStreamingMessage,
+  appendThinking,
   scrollToBottom
 } from './ui.js';
 import { initSettingsView, renderStorageSettings, renderProvidersList } from './settings.js';
@@ -431,6 +432,7 @@ async function runGeneration(start) {
     await start({
       onChatUpdated: chat => renderChatArea(chat),
       onGenerationStart: id => updateStreamingMessage(id, ''),
+      onThinking: appendThinking,
       onToken: updateStreamingMessage,
       onError: message => showToast(message, 'error', 6000)
     });
