@@ -19,6 +19,7 @@ import {
   getAllAvailableModels
 } from './providers.js';
 import { renderMarkdown, setupCodeCopyButtons } from './markdown.js';
+import { renderFiles } from './attachment-ui.js';
 
 /**
  * Display a floating toast notification
@@ -83,9 +84,13 @@ export function showConfirmModal(title, message, onConfirm) {
   btnCancel.addEventListener('click', cleanup);
   btnClose.addEventListener('click', cleanup);
 
-  modal.querySelector('#btn-confirm-action').addEventListener('click', () => {
+  modal.querySelector('#btn-confirm-action').addEventListener('click', async () => {
     cleanup();
-    if (typeof onConfirm === 'function') onConfirm();
+    try {
+      if (typeof onConfirm === 'function') await onConfirm();
+    } catch (error) {
+      showToast(error.message, 'error');
+    }
   });
 }
 
@@ -156,7 +161,8 @@ export function renderSidebarChats(searchQuery = '', onSelectChat, onRefresh) {
     const q = searchQuery.trim().toLowerCase();
     chats = chats.filter(c => {
       if (c.title && c.title.toLowerCase().includes(q)) return true;
-      return c.messages?.some(m => m.content && m.content.toLowerCase().includes(q));
+      return c.messages?.some(m => m.content?.toLowerCase().includes(q)
+        || m.attachments?.some(file => file.name.toLowerCase().includes(q)));
     });
   }
 
@@ -287,8 +293,8 @@ function showChatContextMenu(event, chatId, onRefresh) {
     showConfirmModal(
       'Delete Conversation',
       'Delete this conversation? This action cannot be undone.',
-      () => {
-        deleteChat(chatId);
+      async () => {
+        await deleteChat(chatId);
         showToast('Conversation deleted.', 'info');
         if (onRefresh) onRefresh();
       }
@@ -449,6 +455,7 @@ export function renderChatArea(chat, handlers = {}) {
             ${timeStr ? `<span class="message-timestamp">${timeStr}</span>` : ''}
           </div>
           <div class="message-bubble">
+            ${isUser && msg.attachments?.length ? '<div class="file-list" data-message-index="' + index + '"></div>' : ''}
             ${!isUser && msg.thinking ? thinkingPanel(msg.thinking) : ''}
             <div class="message-content-box">${contentHtml}</div>
             ${devMetricsHtml}
@@ -491,6 +498,9 @@ export function renderChatArea(chat, handlers = {}) {
   });
 
   container.innerHTML = html;
+  container.querySelectorAll('.file-list').forEach(list => {
+    renderFiles(list, chat.messages[list.dataset.messageIndex].attachments);
+  });
   for (const [id, scrollTop] of expanded) {
     const panel = document.getElementById(id)?.querySelector('.thinking-panel');
     if (panel) {

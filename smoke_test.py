@@ -1,5 +1,6 @@
 """Optional browser regression test. Run python smoke_test.py with Playwright Chromium."""
 import json
+from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from threading import Event, Thread
 
@@ -229,20 +230,90 @@ def check(page):
     expect(find('#thinking-control')).to_contain_text('High')
     select_model('mistral')
     expect(find('#thinking-control')).to_be_hidden()
+    image = dict(name='workspace.png', mimeType='image/png',
+                 buffer=(Path(__file__).parent / 'docs' / 'workspace.png').read_bytes())
+    pdf = dict(name='example.pdf', mimeType='application/pdf', buffer=b'%PDF-1.4\n%%EOF')
+    notes = dict(name='notes.csv', mimeType='text/csv', buffer=b'item,count\nblue,12')
+    page.set_input_files('#chat-files', image)
+    expect(find('#file-status')).to_contain_text('not supported')
+    expect(find('#draft-files .file-chip')).to_have_count(0)
+    page.set_input_files('#chat-files', dict(name='large.txt', mimeType='text/plain', buffer=b'x' * 131073))
+    expect(find('#file-status')).to_contain_text('128 KB')
+    page.evaluate("""() => {
+        const dataTransfer = new DataTransfer();
+        dataTransfer.items.add(new File(['hello'], 'sample.md', {type:'text/plain'}));
+        document.querySelector('.chat-input-box').dispatchEvent(new DragEvent('drop', {dataTransfer}));
+    }""")
+    expect(find('#draft-files')).to_contain_text('sample.md')
+    click('.remove-file')
+    page.set_input_files('#chat-files', notes)
+    expect(find('#draft-files .file-chip')).to_have_count(1)
+    click('#btn-send-message')
+    expect(find('.assistant-row strong')).to_have_count(4)
+    assert 'blue,12' in Provider.last_request['messages'][-1]['content']
+    select_model('gpt-5.4')
+    page.evaluate("""async () => {
+        const clipboardData = new DataTransfer();
+        const blob = await (await fetch('/docs/workspace.png')).blob();
+        clipboardData.items.add(new File([blob], 'pasted.png', {type:'image/png'}));
+        document.querySelector('#chat-input-textarea').dispatchEvent(new ClipboardEvent('paste', {clipboardData}));
+    }""")
+    expect(find('#draft-files')).to_contain_text('pasted.png')
+    click('.remove-file')
+    page.set_input_files('#chat-files', [image, pdf, notes])
+    expect(find('#draft-files .file-chip')).to_have_count(3)
+    click('#draft-files .file-icon button')
+    expect(find('#image-preview')).to_be_visible()
+    page.keyboard.press('Escape')
+    find('.remove-file').last.click()
+    page.fill('#chat-input-textarea', 'Compare these')
+    click('#btn-send-message')
+    expect(find('.assistant-row strong')).to_have_count(5)
+    parts = Provider.last_request['messages'][-1]['content']
+    assert [p['type'] for p in parts] == ['image_url', 'file', 'text']
+    assert parts[0]['image_url']['url'].startswith('data:image/png;base64,')
+    assert parts[1]['file']['file_data'].startswith('data:application/pdf;base64,')
+    page.reload()
+    expect(find('.user-row .file-chip')).to_have_count(3)
+    expect(find('.user-row .file-icon img')).to_have_attribute('alt', 'workspace.png')
+    select_model('mistral')
+    page.fill('#chat-input-textarea', 'Follow up')
+    click('#btn-send-message')
+    expect(find('#chat-input-textarea')).to_have_value('Follow up')
+    select_model('gpt-5.4')
+    click('#btn-send-message')
+    expect(find('.assistant-row strong')).to_have_count(6)
+    expect(find('#btn-send-message')).to_be_visible()
+    assert Provider.last_request['messages'][-3]['content'] == parts
+    click('.btn-regen-msg')
+    expect(find('#btn-send-message')).to_be_visible()
+    assert Provider.last_request['messages'][-3]['content'] == parts
+    assert page.evaluate("""async () => {
+        const {sameDestination} = await import('./js/attachments.js');
+        const {getChats, getProviders} = await import('./js/storage.js');
+        const msg = getChats()[0].messages.find(m => m.attachments);
+        const provider = getProviders()[0];
+        return sameDestination(msg, provider) &&
+          !sameDestination(msg, {...provider,id:'different'}) &&
+          !sameDestination(msg, {...provider,baseUrl:'https://example.invalid/'});
+    }""")
     click('#theme-toggle')
     expect(find('html')).to_have_attribute('data-theme', 'dark')
     click('#nav-settings-btn')
     click('[data-section=data]')
     assert page.evaluate("""async () => {
         const storage = await import('./js/storage.js');
-        const before = storage.exportBackupJson();
-        const invalid = storage.importBackupJson('{"providers":[],"chats":[null]}');
-        return !invalid.success && storage.getProviders().length === 1 &&
-          storage.importBackupJson(before).success && storage.getChats().length === 1;
+        const before = await storage.exportBackupJson();
+        const invalid = await storage.importBackupJson('{"providers":[],"chats":[null]}');
+        if (invalid.success || !(await storage.importBackupJson(before)).success) return false;
+        const restored = JSON.parse(await storage.exportBackupJson());
+        return restored.providers.length === 1 && restored.chats.length === 1 &&
+          restored.chats[0].messages.some(m => m.attachments?.[0].data.startsWith('iVBOR'));
     }""")
     click('#btn-clear-all-data')
     with page.expect_navigation():
         click('#btn-confirm-action')
+    assert await_file_count(page) == 0
     click('#btn-back-to-chat')
     expect(find('.welcome')).to_be_visible()
     expect(find('#connect-provider')).to_contain_text('Connect provider')
@@ -262,11 +333,18 @@ def check(page):
     expect(find('#connection-test-result')).to_contain_text('Connection successful')
     click('#btn-save-provider')
     choose('#thinking-options [data-mode=on]')
+    page.set_input_files('#chat-files', [image, pdf, notes])
+    expect(find('#draft-files .file-chip')).to_have_count(3)
     page.fill('#chat-input-textarea', 'Hello')
     click('#btn-send-message')
     expect(find('.assistant-row')).to_contain_text('Claude reply')
     assert Provider.last_request['thinking'] == {'type': 'adaptive'}
     assert Provider.last_request['output_config'] == {'effort': 'medium'}
+    parts = Provider.last_request['messages'][-1]['content']
+    assert [p['type'] for p in parts] == ['image', 'document', 'text']
+    assert parts[0]['source']['media_type'] == 'image/png'
+    assert parts[1]['source']['media_type'] == 'application/pdf'
+    assert 'blue,12' in parts[2]['text']
     page.reload()
     click('.thinking-panel summary')
     expect(find('.thinking-body')).to_have_text('Shared summary')
@@ -277,6 +355,18 @@ def check(page):
     page.fill('#provider-base-url', 'https://example.invalid/v1')
     expect(find('#provider-api-key')).to_have_value('')
     assert not errors, errors
+
+
+def await_file_count(page):
+    return page.evaluate("""() => new Promise((resolve, reject) => {
+        const open = indexedDB.open('localhost-ai-attachments');
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+            const count = open.result.transaction('files').objectStore('files').count();
+            count.onsuccess = () => resolve(count.result);
+            open.result.close();
+        };
+    })""")
 
 
 if __name__ == '__main__':

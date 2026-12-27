@@ -131,8 +131,15 @@
             <h1>How can I help you today?</h1>
           </div>
           <div class="chat-input-box">
+            <input type="file" id="chat-files" aria-label="Choose chat attachments" multiple hidden>
+            <div id="draft-files" class="file-list"></div>
+            <p id="file-status" role="status"></p>
             <textarea class="chat-input-textarea" id="chat-input-textarea" placeholder="Ask anything..." rows="1" aria-label="Chat prompt"></textarea>
             <div class="chat-input-actions">
+              <button type="button" id="attach-files" aria-label="Attach files" hidden>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m20 12-8.4 8.4a6 6 0 0 1-8.5-8.5l9.4-9.4a4 4 0 0 1 5.7 5.7l-9.4 9.4a2 2 0 0 1-2.8-2.8L15 5.9"/></svg>
+                <span>Attach</span>
+              </button>
               <button class="connect-provider" id="connect-provider" title="Provider settings"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3v5m6-5v5M5 8h14M7 8v4a5 5 0 0 0 10 0V8M12 17v4"/></svg><span>Connect provider</span></button>
               <button type="button" id="thinking-control" popovertarget="thinking-options" hidden>
                 <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -210,7 +217,7 @@
             <div class="privacy-alert-content">
               <div class="privacy-alert-title">Local storage</div>
               <div class="privacy-alert-text">
-                This browser stores chats and API keys in plain text. Requests go to your chosen provider, directly or through the local proxy.
+                This browser stores chats, files and API keys without encryption. Requests go to your chosen provider, directly or through the local proxy.
               </div>
             </div>
           </div>
@@ -317,6 +324,7 @@
                   </div>
                   <p id="model-status" role="status">Enter a base URL and key to find models, or enter a model ID below.</p>
                   <div id="discovered-models" role="group" aria-label="Available models" hidden></div>
+                  <p class="attachment-help">File support is detected per model. For custom models, choose the formats your endpoint accepts.</p>
                   <div class="models-input-container" id="provider-models-inputs"></div>
                   <button type="button" class="btn btn-secondary btn-sm" id="btn-add-model-input">
                     + Add manually
@@ -515,7 +523,7 @@
             <div class="settings-section-header">
               <div class="section-title-group">
                 <h2 class="settings-section-title">Storage & Data Management</h2>
-                <div class="settings-section-desc">Backups include your chats and API keys in plain text. Keep them private.</div>
+                <div class="settings-section-desc">Backups include your chats, attachments and API keys without encryption. Keep them private.</div>
               </div>
             </div>
 
@@ -620,6 +628,10 @@
   <div class="toast-container" id="toast-container" aria-live="polite"></div>
 
   <!-- Direct Global Helper Script (Guaranteed immediate execution before modules) -->
+  <dialog id="image-preview" aria-label="Image preview">
+    <form method="dialog"><button aria-label="Close image preview">×</button></form>
+    <img alt="">
+  </dialog>
   <script>
     window.__setInstructionPreset = function(type) {
       var presets = {

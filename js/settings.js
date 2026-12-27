@@ -193,6 +193,7 @@ function setupProviderFormListeners(showToast, refreshApp) {
   let delay;
   let keyOrigin;
   let discovered = new Map();
+  let modalities = new Map();
   let discoverySource;
 
   function selectedModels() {
@@ -231,9 +232,10 @@ function setupProviderFormListeners(showToast, refreshApp) {
       fetchButton.disabled = true;
       status.textContent = 'Looking for models…';
       try {
-        const { ids, modelReasoning } = await fetchModels({ baseUrl, apiKey, apiType: apiType.value, signal });
+        const { ids, modelReasoning, inputModalities } = await fetchModels({ baseUrl, apiKey, apiType: apiType.value, signal });
         if (signal.aborted) return;
         discovered = modelReasoning;
+        modalities = inputModalities;
         discoverySource = baseUrl;
         const manual = new Set(selectedModels());
         const choices = ids.filter(id => !manual.has(id));
@@ -306,6 +308,7 @@ function setupProviderFormListeners(showToast, refreshApp) {
   const openEditor = (providerId = null) => {
     resetDiscovery();
     discovered = new Map();
+    modalities = new Map();
     discoverySource = null;
     keyOrigin = null;
     editingProviderId = providerId;
@@ -329,13 +332,14 @@ function setupProviderFormListeners(showToast, refreshApp) {
         if (keyInput) keyInput.value = p.apiKey || '';
         apiType.value = p.apiType || 'openai';
         discovered = new Map(Object.entries(p.modelReasoning || {}));
+        modalities = new Map(Object.entries(p.inputModalities || {}));
         discoverySource = p.baseUrl;
         keyOrigin = URL.canParse(p.baseUrl) ? new URL(p.baseUrl).origin : null;
 
         if (modelsContainer) {
           modelsContainer.innerHTML = '';
           const models = p.models && p.models.length > 0 ? p.models : [''];
-          models.forEach(m => appendModelInput(modelsContainer, m));
+          models.forEach(m => appendModelInput(modelsContainer, m, p.fileModes?.[m]));
         }
       }
     } else {
@@ -426,6 +430,7 @@ function setupProviderFormListeners(showToast, refreshApp) {
         } else {
           const input = row.querySelector('input');
           if (input) input.value = '';
+          row.querySelector('select').value = '';
         }
       }
     });
@@ -509,6 +514,12 @@ function setupProviderFormListeners(showToast, refreshApp) {
         baseUrl,
         apiKey,
         models,
+        inputModalities: discoverySource === baseUrl
+          ? Object.fromEntries(models.filter(id => modalities.has(id)).map(id => [id, modalities.get(id)]))
+          : {},
+        fileModes: Object.fromEntries([...modelsContainer.querySelectorAll('.model-input-row')]
+          .map(row => [row.querySelector('input').value.trim(), row.querySelector('select').value])
+          .filter(([id, mode]) => id && mode)),
         modelReasoning: discoverySource === baseUrl
           ? Object.fromEntries(models.filter(id => discovered.has(id)).map(id => [id, discovered.get(id)]))
           : {}
@@ -671,11 +682,17 @@ function setupProviderFormListeners(showToast, refreshApp) {
 /**
  * Append a single model input row
  */
-function appendModelInput(container, value = '') {
+function appendModelInput(container, value = '', mode = '') {
   const row = document.createElement('div');
   row.className = 'model-input-row';
   row.innerHTML = `
     <input type="text" class="input-field model-name-input" aria-label="Manual model ID" placeholder="Enter a model ID manually" value="${escapeHtml(value)}">
+    <select class="input-field file-mode" aria-label="Supported attachments" title="Supported attachments">
+      <option value="">Auto detect</option>
+      <option value="text">Text only</option>
+      <option value="image">Text + images</option>
+      <option value="all">Text + images + PDF</option>
+    </select>
     <button type="button" class="btn btn-icon-only btn-remove-model" title="Remove Model" aria-label="Remove Model">
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
         <line x1="18" y1="6" x2="6" y2="18"></line>
@@ -683,6 +700,7 @@ function appendModelInput(container, value = '') {
       </svg>
     </button>
   `;
+  row.querySelector('select').value = mode;
   container.appendChild(row);
 }
 
@@ -805,8 +823,14 @@ export function renderStorageSettings(showConfirmModal, showToast, refreshApp) {
   const btnExport = document.getElementById('btn-export-data');
   if (btnExport && !btnExport.dataset.bound) {
     btnExport.dataset.bound = 'true';
-    btnExport.addEventListener('click', () => {
-      const jsonStr = exportBackupJson();
+    btnExport.addEventListener('click', async () => {
+      let jsonStr;
+      try {
+        jsonStr = await exportBackupJson();
+      } catch (error) {
+        showToast(error.message, 'error');
+        return;
+      }
       const dateStr = new Date().toISOString().split('T')[0];
       const blob = new Blob([jsonStr], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
@@ -838,8 +862,8 @@ export function renderStorageSettings(showConfirmModal, showToast, refreshApp) {
         const confirmMsg =
           'This replaces the saved chats and providers included in the file. Only restore a trusted backup. Continue?';
 
-        const doImport = () => {
-          const res = importBackupJson(content);
+        const doImport = async () => {
+          const res = await importBackupJson(content);
           if (res.success) {
             location.reload();
           } else {
@@ -864,8 +888,8 @@ export function renderStorageSettings(showConfirmModal, showToast, refreshApp) {
     btnClearChats.dataset.bound = 'true';
     btnClearChats.addEventListener('click', () => {
       const msg = 'Are you sure you want to delete ALL conversations? This cannot be undone.';
-      const doClear = () => {
-        deleteAllChats();
+      const doClear = async () => {
+        await deleteAllChats();
         if (showToast) showToast('All conversations deleted.', 'info');
         renderStorageSettings(showConfirmModal, showToast, refreshApp);
         if (refreshApp) refreshApp();
@@ -886,8 +910,8 @@ export function renderStorageSettings(showConfirmModal, showToast, refreshApp) {
     btnClearAll.addEventListener('click', () => {
       const msg =
         'Are you sure you want to wipe ALL data (providers, API keys, conversations, and settings)? This cannot be undone.';
-      const doClearAll = () => {
-        clearAllLocalData();
+      const doClearAll = async () => {
+        await clearAllLocalData();
         location.reload();
       };
 

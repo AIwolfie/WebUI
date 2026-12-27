@@ -4,6 +4,7 @@
  */
 
 import { debounce } from './utils.js';
+import { setupAttachments } from './attachment-ui.js';
 import {
   getSettings,
   saveSettings,
@@ -34,6 +35,7 @@ import {
 } from './ui.js';
 import { initSettingsView, renderStorageSettings, renderProvidersList } from './settings.js';
 
+let attachments;
 // DOM Element Selectors
 const elements = {
   viewChat: document.getElementById('view-chat'),
@@ -62,6 +64,7 @@ export function initApp() {
   setupWorkspace();
   setupSidebarControls();
   setupChatInput();
+  attachments = setupAttachments();
   setupModelSelectorEvents();
   setupThinkingControls();
 
@@ -116,6 +119,7 @@ function handleRouting() {
  * Handle when the user switches model/provider from the header dropdown
  */
 function handleModelSelect(providerId, model) {
+  attachments.refresh();
   refreshThinkingControls();
   const activeChatId = getActiveChatId();
   if (activeChatId) {
@@ -142,6 +146,7 @@ function refreshAllViews() {
   );
 
   updateModelSelector(handleModelSelect);
+  attachments.refresh();
   refreshThinkingControls();
   renderCurrentChat();
 }
@@ -229,7 +234,10 @@ function renderCurrentChat() {
  */
 export function loadChat(chatId) {
   if (!chatId || getIsGenerating()) return;
-  if (chatId !== getActiveChatId()) elements.chatInput.value = '';
+  if (chatId !== getActiveChatId()) {
+    elements.chatInput.value = '';
+    attachments.clear();
+  }
   closeMobileSidebar();
   setActiveChatId(chatId);
   const chat = getChatById(chatId);
@@ -312,6 +320,7 @@ export function handleNewChat() {
     return;
   }
   setActiveChatId('');
+  attachments.clear();
   elements.searchChatsInput.value = '';
   closeMobileSidebar();
   if (elements.chatInput) {
@@ -436,6 +445,7 @@ function setupChatInput() {
  * Switch Send / Stop buttons in UI
  */
 function setGeneratingState(generating) {
+  attachments.setSending(generating);
   elements.viewChat.classList.toggle('generating', generating);
   elements.modelSelectorBtn.disabled = generating;
   document.getElementById('thinking-control').disabled = generating;
@@ -463,8 +473,9 @@ function setGeneratingState(generating) {
  */
 async function handleSendMessage() {
   const text = elements.chatInput?.value.trim();
-  if (getIsGenerating()) return;
-  if (!text && getProviders().length) {
+  if (getIsGenerating() || attachments.pending) return;
+  const files = attachments.files;
+  if (!text && !files.length && getProviders().length) {
     elements.chatInput.focus();
     return;
   }
@@ -475,18 +486,14 @@ async function handleSendMessage() {
     return;
   }
 
-  // Clear input
-  if (elements.chatInput) {
-    elements.chatInput.value = '';
-    elements.chatInput.style.height = 'auto';
-  }
-
-  try {
-    await runGeneration(callbacks => submitUserMessage(text, callbacks));
-  } catch (error) {
-    elements.chatInput.value = text;
-    showToast(error.message, 'error');
-  }
+  await runGeneration(callbacks => submitUserMessage(text, {
+    ...callbacks,
+    onSent() {
+      elements.chatInput.value = '';
+      elements.chatInput.style.height = 'auto';
+      attachments.clear();
+    }
+  }, files));
 }
 
 function handleRegenerate() {
@@ -508,6 +515,8 @@ async function runGeneration(start) {
       onToken: (id, text) => updateStreamingMessage(id, text),
       onError: message => showToast(message, 'error', 6000)
     });
+  } catch (error) {
+    showToast(error.message, 'error', 6000);
   } finally {
     setGeneratingState(false);
     refreshAllViews();

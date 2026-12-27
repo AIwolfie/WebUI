@@ -5,6 +5,7 @@
  */
 
 import { generateId } from './utils.js';
+import { allFiles, clearFiles, readFileData, removeFiles, storeFiles, validateData, validateFiles } from './attachments.js';
 
 const STORAGE_KEYS = {
   PROVIDERS: 'aichat_providers',
@@ -92,6 +93,8 @@ export function saveProvider(provider) {
     id: provider.id || generateId(),
     apiType: provider.apiType === 'anthropic' ? 'anthropic' : 'openai',
     modelReasoning: provider.modelReasoning || {},
+    inputModalities: provider.inputModalities || {},
+    fileModes: provider.fileModes || {},
     name: (provider.name || 'Unnamed Provider').trim(),
     baseUrl: (provider.baseUrl || '').trim(),
     apiKey: (provider.apiKey || '').trim(),
@@ -166,6 +169,7 @@ export function saveChat(chat) {
     messages: Array.isArray(chat.messages) ? chat.messages : []
   };
 
+  const previous = index >= 0 ? allFiles([chats[index]]) : [];
   if (index >= 0) {
     chats[index] = updatedChat;
   } else {
@@ -173,6 +177,11 @@ export function saveChat(chat) {
   }
 
   setStoredItem(STORAGE_KEYS.CHATS, chats);
+  if (previous.length) {
+    const kept = new Set(allFiles([updatedChat]).map(file => file.id));
+    const removed = previous.filter(file => !kept.has(file.id));
+    if (removed.length) removeFiles(removed).catch(console.error);
+  }
   return updatedChat;
 }
 
@@ -180,21 +189,24 @@ export function saveChat(chat) {
  * Delete a single chat
  * @param {string} id
  */
-export function deleteChat(id) {
-  const chats = getStoredItem(STORAGE_KEYS.CHATS, []).filter(c => c.id !== id);
+export async function deleteChat(id) {
+  const previous = getChats();
+  const chats = previous.filter(c => c.id !== id);
   setStoredItem(STORAGE_KEYS.CHATS, chats);
 
   if (getActiveChatId() === id) {
     setActiveChatId('');
   }
+  await removeFiles(allFiles(previous.filter(c => c.id === id)));
 }
 
 /**
  * Delete all chats
  */
-export function deleteAllChats() {
+export async function deleteAllChats() {
   setStoredItem(STORAGE_KEYS.CHATS, []);
   setActiveChatId('');
+  await clearFiles();
 }
 
 /**
@@ -257,6 +269,7 @@ export function getStorageStats() {
     if (val) rawBytes += val.length * 2; // UTF-16 approximate
   }
 
+  rawBytes += allFiles(chats).reduce((sum, file) => sum + 4 * Math.ceil(file.size / 3), 0);
   return {
     providersCount: providers.length,
     chatsCount: chats.length,
@@ -267,25 +280,26 @@ export function getStorageStats() {
 
 /**
  * Export full backup as JSON string
- * @returns {string}
+ * @returns {Promise<string>}
  */
-export function exportBackupJson() {
+export async function exportBackupJson() {
   const data = {
-    version: '1.0',
+    version: '1.1',
     exportDate: new Date().toISOString(),
     providers: getProviders(),
     chats: getChats(),
     settings: getSettings()
   };
+  for (const file of allFiles(data.chats)) file.data = await readFileData(file);
   return JSON.stringify(data, null, 2);
 }
 
 /**
  * Validate and restore imported backup JSON
  * @param {string} jsonString
- * @returns {{ success: boolean, message: string }}
+ * @returns {Promise<{ success: boolean, message: string }>}
  */
-export function importBackupJson(jsonString) {
+export async function importBackupJson(jsonString) {
   try {
     const parsed = JSON.parse(jsonString);
 
@@ -329,10 +343,30 @@ export function importBackupJson(jsonString) {
       updates.push([STORAGE_KEYS.SETTINGS, { ...getSettings(), ...settings }]);
     }
 
+    // Imported references must never resolve to unrelated local files.
+    const incoming = [];
+    for (const chat of parsed.chats || []) {
+      for (const message of chat.messages) {
+        if (message.attachments === undefined) continue;
+        validateFiles(message.attachments);
+        if (message.role !== 'user' || !validId(message.fileProvider) || !string(message.fileOrigin)) {
+          throw new Error('Invalid attachment owner.');
+        }
+        for (const file of message.attachments) {
+          await validateData(file, file.data);
+          file.id = generateId();
+          incoming.push({ id: file.id, data: file.data });
+          delete file.data;
+        }
+      }
+    }
+    const replaced = parsed.chats ? allFiles(getChats()) : [];
     const previous = updates.map(([key]) => [key, localStorage.getItem(key)]);
+    if (incoming.length) await storeFiles(incoming);
     try {
       for (const [key, value] of updates) setStoredItem(key, value);
     } catch (error) {
+      await removeFiles(incoming);
       for (const [key, value] of previous.reverse()) {
         if (value === null) localStorage.removeItem(key);
         else localStorage.setItem(key, value);
@@ -340,19 +374,21 @@ export function importBackupJson(jsonString) {
       return { success: false, message: error.message };
     }
     if (parsed.chats && !getChatById(getActiveChatId())) setActiveChatId('');
+    await removeFiles(replaced);
 
     return { success: true, message: 'Backup imported successfully.' };
   } catch (err) {
-    return { success: false, message: 'Failed to parse JSON backup file: ' + err.message };
+    return { success: false, message: 'Could not restore backup. ' + err.message };
   }
 }
 
 /**
  * Wipe all data from storage
  */
-export function clearAllLocalData() {
+export async function clearAllLocalData() {
   localStorage.removeItem(STORAGE_KEYS.PROVIDERS);
   localStorage.removeItem(STORAGE_KEYS.CHATS);
   localStorage.removeItem(STORAGE_KEYS.SETTINGS);
   localStorage.removeItem(STORAGE_KEYS.ACTIVE_CHAT_ID);
+  await clearFiles();
 }

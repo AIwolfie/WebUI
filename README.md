@@ -4,7 +4,7 @@
 
 <br><br>
 
-**[Quick start](#quick-start)** &nbsp; · &nbsp; **[Connect a model](#connect-a-model)** &nbsp; · &nbsp; **[Thinking](#thinking)** &nbsp; · &nbsp; **[Privacy](#privacy)** &nbsp; · &nbsp; **[Development](#development)**
+**[Quick start](#quick-start)** &nbsp; · &nbsp; **[Connect a model](#connect-a-model)** &nbsp; · &nbsp; **[Attachments](#attachments)** &nbsp; · &nbsp; **[Thinking](#thinking)** &nbsp; · &nbsp; **[Privacy](#privacy)** &nbsp; · &nbsp; **[Development](#development)**
 
 Run the interface on your computer. Chat with a local model or bring your own API key.<br>
 **Python standard library** &nbsp; · &nbsp; **Vanilla JavaScript** &nbsp; · &nbsp; **No build step**
@@ -58,6 +58,22 @@ If the list is empty, try **Fetch models** or type an exact model ID in the manu
 For other gateways, use the URL and format supplied by your provider. Localhost AI runs the chat interface. Your chosen endpoint runs the model.
 
 </details>
+
+## Attachments
+
+Click the **paperclip**, drop files onto the composer, or paste a screenshot into the message box. Click a thumbnail to enlarge it or **×** to remove a file before sending. You can send files with or without a prompt.
+
+| Input | Supported formats | Limit per file |
+| :--- | :--- | :--- |
+| Images | JPEG, PNG, WebP, GIF | 5 MB |
+| Documents | PDF | 8 MB |
+| UTF-8 text | TXT, Markdown, CSV, JSON, logs, source code and other common text formats | 128 KB |
+
+Attach up to **4 files totaling 8 MB per message**. Your provider may have lower limits. Text files are sent as text. Images and PDFs use the provider’s native message format.
+
+File support is detected from model metadata or known model names. For custom endpoints, open **Settings → Providers → Edit** and set the supported formats next to the model ID. Choose only formats your provider accepts.
+
+Follow-up requests include earlier attachments. To keep files with their original provider, the app blocks sending an attached conversation to another provider or origin. Start a new chat to switch.
 
 ## Thinking
 
@@ -115,9 +131,9 @@ The app uses advertised reasoning options when available and recognizes specific
 ## Privacy
 
 > [!IMPORTANT]
-> **API keys, chats and shared thinking details are stored in plain text** in this browser’s local storage and JSON backups. Keep backups private and import only files you trust.
+> **API keys, chats, shared thinking details and attachments are stored without encryption** in this browser and in JSON backups. File contents live in IndexedDB. Keep backups private and import only files you trust.
 
-- The selected provider receives your instructions, conversation context and credentials. Switching providers mid-chat sends the conversation context to the new provider on the next request. Saved thinking details stay out of follow-up requests.
+- The selected provider receives your instructions, conversation context, files and credentials. In chats without attachments, switching providers sends the conversation context to the new provider on the next request. Saved thinking details stay out of follow-up requests.
 - The browser contacts your endpoint directly first. If browser access fails, the included Python server can relay requests through a proxy bound to `127.0.0.1`.
 - Use **Settings → Data** to export a backup before clearing browser data. A different browser, hostname or port has separate storage.
 
@@ -133,6 +149,7 @@ The frontend uses native ES modules. Edit [index.html](index.html), [style.css](
 | Navigation, composer and rendering | [app.js](js/app.js) · [ui.js](js/ui.js) · [markdown.js](js/markdown.js) |
 | Model selection and reasoning | [providers.js](js/providers.js) · [reasoning.js](js/reasoning.js) |
 | Requests and streaming | [chat.js](js/chat.js) · [api.js](js/api.js) |
+| File input, previews and storage | [attachment-ui.js](js/attachment-ui.js) · [attachments.js](js/attachments.js) |
 | Preferences and backups | [settings.js](js/settings.js) · [storage.js](js/storage.js) |
 
 The optional [browser smoke test](smoke_test.py) uses Playwright, an isolated Chromium profile and temporary local mock providers. It needs no API key.

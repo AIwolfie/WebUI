@@ -37,6 +37,7 @@ export async function fetchModels({ baseUrl, apiKey, apiType, signal }) {
   delete headers['Content-Type'];
   const models = new Set();
   const modelReasoning = new Map();
+  const inputModalities = new Map();
   const cursors = new Set();
   while (true) {
     const response = await fetchWithProxyFallback(url.href, { method: 'GET', headers, signal });
@@ -48,6 +49,10 @@ export async function fetchModels({ baseUrl, apiKey, apiType, signal }) {
       const id = typeof item === 'string' ? item : item?.id ?? item?.name;
       if (typeof id !== 'string' || !id.trim()) continue;
       models.add(id.trim());
+      const inputs = item.architecture?.input_modalities ?? item.input_modalities;
+      if (Array.isArray(inputs)) {
+        inputModalities.set(id.trim(), inputs.filter(input => ['text', 'image', 'file', 'pdf'].includes(input)));
+      }
       if (item.reasoning && typeof item.reasoning === 'object') {
         const { supported_efforts, mandatory, default_effort } = item.reasoning;
         modelReasoning.set(id.trim(), { supported_efforts, mandatory, default_effort });
@@ -57,7 +62,7 @@ export async function fetchModels({ baseUrl, apiKey, apiType, signal }) {
     cursors.add(page.last_id);
     url.searchParams.set('after_id', page.last_id);
   }
-  return { ids: [...models], modelReasoning };
+  return { ids: [...models], modelReasoning, inputModalities };
 }
 
 /**
